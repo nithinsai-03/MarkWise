@@ -1,0 +1,340 @@
+[
+  {
+    "number": 1,
+    "width": 1489,
+    "height": 2105,
+    "text": "SCIENCE ANSWER SHEET\nPAGE 1\nCLASS VIII / PRACTICE EXAMINATION\nSTUDENT ID\nsample 008\nQ1.\n(B) Photosynthesis\nQ2.\nchlorophyll\nQ3.\nPlants make their own food using sunlight,\nwater and carbon dioxide. This process\nis called photosyuthesis.\nQ4.\nRoots absorb water and minerals from\nthe soil.The stem carriesthem to\nthe leaves.\nSYNTHETIC PRACTICE SHEET",
+    "confidence": 0.9867072222222222,
+    "regions": [
+      {
+        "text": "SCIENCE ANSWER SHEET",
+        "bbox": [
+          0.08238636270475676,
+          0.04586693770528689,
+          0.4538351946664866,
+          0.024697582398910713
+        ],
+        "confidence": 0.99922
+      },
+      {
+        "text": "PAGE 1",
+        "bbox": [
+          0.8380681967238919,
+          0.047379032959564284,
+          0.0767045081902703,
+          0.01965726367651425
+        ],
+        "confidence": 0.97742
+      },
+      {
+        "text": "CLASS VIII / PRACTICE EXAMINATION",
+        "bbox": [
+          0.08309658811427027,
+          0.07862903295956428,
+          0.3629261167998919,
+          0.019657263676514256
+        ],
+        "confidence": 0.97455
+      },
+      {
+        "text": "STUDENT ID",
+        "bbox": [
+          0.08309658811427027,
+          0.125,
+          0.11931818647621621,
+          0.020161289387247622
+        ],
+        "confidence": 0.98256
+      },
+      {
+        "text": "sample 008",
+        "bbox": [
+          0.234375,
+          0.12197581674027613,
+          0.1995738524570811,
+          0.02721773632348573
+        ],
+        "confidence": 0.95957
+      },
+      {
+        "text": "Q1.",
+        "bbox": [
+          0.08877840163805406,
+          0.15625,
+          0.06534091188572974,
+          0.026713710612752378
+        ],
+        "confidence": 0.99826
+      },
+      {
+        "text": "(B) Photosynthesis",
+        "bbox": [
+          0.2159090778665946,
+          0.1542338826594047,
+          0.30184657786659463,
+          0.030241934080871447
+        ],
+        "confidence": 0.97595
+      },
+      {
+        "text": "Q2.",
+        "bbox": [
+          0.08806817622854055,
+          0.23286290837013807,
+          0.06960227459048648,
+          0.02772177653188096
+        ],
+        "confidence": 0.99586
+      },
+      {
+        "text": "chlorophyll",
+        "bbox": [
+          0.21164772540951352,
+          0.2318548424510095,
+          0.18821022540951352,
+          0.03074597428926662
+        ],
+        "confidence": 0.97516
+      },
+      {
+        "text": "Q3.",
+        "bbox": [
+          0.08806817622854055,
+          0.31098792286779986,
+          0.06889204918097297,
+          0.026209684902019026
+        ],
+        "confidence": 0.99927
+      },
+      {
+        "text": "Plants make their own food using sunlight,",
+        "bbox": [
+          0.21022727459048648,
+          0.3084677653188094,
+          0.6889204303236757,
+          0.029737893872476273
+        ],
+        "confidence": 0.98972
+      },
+      {
+        "text": "water and carbon dioxide. This process",
+        "bbox": [
+          0.20880680327610812,
+          0.3452621061275237,
+          0.5980113934477838,
+          0.0322580804167904
+        ],
+        "confidence": 0.98035
+      },
+      {
+        "text": "is called photosyuthesis.",
+        "bbox": [
+          0.21022727459048648,
+          0.38508065919128565,
+          0.38565338114270276,
+          0.03125
+        ],
+        "confidence": 0.98835
+      },
+      {
+        "text": "Q4.",
+        "bbox": [
+          0.08806817622854055,
+          0.4647177653188094,
+          0.0703125,
+          0.02772176203421911
+        ],
+        "confidence": 0.99477
+      },
+      {
+        "text": "Roots absorb water and minerals from",
+        "bbox": [
+          0.21022727459048648,
+          0.46270163348055227,
+          0.5980113319617297,
+          0.02923389715706648
+        ],
+        "confidence": 0.99688
+      },
+      {
+        "text": "the soil.The stem carriesthem to",
+        "bbox": [
+          0.20951704918097297,
+          0.5015121061275237,
+          0.5085226639234595,
+          0.027721791029542753
+        ],
+        "confidence": 0.98007
+      },
+      {
+        "text": "the leaves.",
+        "bbox": [
+          0.21022727459048648,
+          0.5413306881866092,
+          0.16264202868562164,
+          0.02671368161742882
+        ],
+        "confidence": 0.99286
+      },
+      {
+        "text": "SYNTHETIC PRACTICE SHEET",
+        "bbox": [
+          0.08451704405713514,
+          0.9395161608335808,
+          0.27627840676189186,
+          0.01663305142146665
+        ],
+        "confidence": 0.99991
+      }
+    ],
+    "flags": [],
+    "provider": "RapidOCR 3.10 \u00b7 PP-OCRv6",
+    "recognition_seconds": 1.3425214579910971,
+    "provider_cost_inr": 0.0,
+    "image_url": "/sample/page-1.jpg"
+  },
+  {
+    "number": 2,
+    "width": 1489,
+    "height": 2105,
+    "text": "SCIENCE ANSWER SHEET\nPAGE 2\nCLASS VIII / PRACTICE EXAMINATION\nSTUDENT ID\nsample 008\nQ5.\nDistance = speed x time\nDistance = 5x 6 = 30 metres\nQ6.\nThe leaf makes food for the plant.\nThe stem supports the leaves and\ncarries water from the roots.\nSYNTHETIC PRACTICE SHEET",
+    "confidence": 0.9810946153846154,
+    "regions": [
+      {
+        "text": "SCIENCE ANSWER SHEET",
+        "bbox": [
+          0.08238636270475676,
+          0.04586693770528689,
+          0.4545454405713514,
+          0.024697582398910713
+        ],
+        "confidence": 0.98614
+      },
+      {
+        "text": "PAGE 2",
+        "bbox": [
+          0.8380681967238919,
+          0.047379032959564284,
+          0.07812491801859467,
+          0.01965726367651425
+        ],
+        "confidence": 0.99176
+      },
+      {
+        "text": "CLASS VIII / PRACTICE EXAMINATION",
+        "bbox": [
+          0.08309658811427027,
+          0.07913306591912857,
+          0.3643465676189189,
+          0.01965726367651424
+        ],
+        "confidence": 0.969
+      },
+      {
+        "text": "STUDENT ID",
+        "bbox": [
+          0.08167613217140542,
+          0.12399193408087143,
+          0.12144886782859458,
+          0.02167339551477139
+        ],
+        "confidence": 0.99218
+      },
+      {
+        "text": "sample 008",
+        "bbox": [
+          0.23295452868562164,
+          0.12147177653188093,
+          0.20241477459048648,
+          0.028729842451009513
+        ],
+        "confidence": 0.98959
+      },
+      {
+        "text": "Q5.",
+        "bbox": [
+          0.08806817622854055,
+          0.15524194857853327,
+          0.0703125,
+          0.02772176203421911
+        ],
+        "confidence": 0.9938
+      },
+      {
+        "text": "Distance = speed x time",
+        "bbox": [
+          0.21022727459048648,
+          0.1542338826594047,
+          0.37855112704756755,
+          0.030241934080871447
+        ],
+        "confidence": 0.98271
+      },
+      {
+        "text": "Distance = 5x 6 = 30 metres",
+        "bbox": [
+          0.2109375,
+          0.19254032959564282,
+          0.4701704508190271,
+          0.028225802242614312
+        ],
+        "confidence": 0.94658
+      },
+      {
+        "text": "Q6.",
+        "bbox": [
+          0.08664772540951352,
+          0.27016128938724765,
+          0.07315340163805406,
+          0.02923389715706648
+        ],
+        "confidence": 0.98479
+      },
+      {
+        "text": "The leaf makes food for the plant.",
+        "bbox": [
+          0.21022727459048648,
+          0.2691532379657809,
+          0.523437438513946,
+          0.03074597428926662
+        ],
+        "confidence": 0.97788
+      },
+      {
+        "text": "The stem supports the leaves and",
+        "bbox": [
+          0.20951704918097297,
+          0.30796371061275235,
+          0.5120738524570811,
+          0.03175405470605702
+        ],
+        "confidence": 0.97105
+      },
+      {
+        "text": "carries water from the roots.",
+        "bbox": [
+          0.2109375,
+          0.3472782379657809,
+          0.43181815573318927,
+          0.029737893872476218
+        ],
+        "confidence": 0.969
+      },
+      {
+        "text": "SYNTHETIC PRACTICE SHEET",
+        "bbox": [
+          0.08380681352378379,
+          0.9395161608335808,
+          0.27698863729524326,
+          0.01663305142146665
+        ],
+        "confidence": 0.99975
+      }
+    ],
+    "flags": [],
+    "provider": "RapidOCR 3.10 \u00b7 PP-OCRv6",
+    "recognition_seconds": 1.0146557500120252,
+    "provider_cost_inr": 0.0,
+    "image_url": "/sample/page-2.jpg"
+  }
+]
