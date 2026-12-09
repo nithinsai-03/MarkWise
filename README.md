@@ -1,6 +1,6 @@
-# Gradyn · Answer Sheet Reader
+# MarkWise · Answer Sheet Reader
 
-Gradyn v0.1 turns English-language handwritten answer-sheet scans into text and keeps the document beside the transcription. The product scope is CBSE Classes 6–8.
+MarkWise v0.1 turns English-language handwritten answer-sheet scans into text and keeps the document beside the transcription. The product scope is CBSE Classes 6–8.
 
 - Upload up to ten PDF, JPEG, or PNG files per batch. Each file can be up to 20 MB and each PDF up to 30 pages.
 - The FastAPI service preserves the upload, queues it in the database, and returns its ID. A separate worker renders and enhances pages, runs local OCR, and records progress and quality flags.

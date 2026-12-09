@@ -1,4 +1,4 @@
-# Gradyn sprint backlog
+# MarkWise sprint backlog
 
 Eight two-week sprints · CBSE Classes 6–8 · English · Scanner PDFs and mobile photographs
 

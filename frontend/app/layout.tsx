@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Answer Sheet Reader | Gradyn",
+  title: "Answer Sheet Reader | MarkWise",
   description: "Review English handwriting from CBSE exam scans, page by page.",
 };
 

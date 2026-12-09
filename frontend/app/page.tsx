@@ -17,7 +17,7 @@ const batchLimit = 10;
 function Brand() {
   return <div className="brand">
     <div className="brand-mark" aria-hidden="true"><ScanLine size={23} strokeWidth={2.3} /></div>
-    <span>gradyn<span className="brand-dot">.ai</span></span>
+    <span>Mark<span className="brand-dot">Wise</span></span>
   </div>;
 }
 
@@ -343,7 +343,7 @@ export default function Reader() {
         <button className="nav-link" onClick={() => setDialog("help")}><BookOpen size={18} /><span>Reader guide</span></button>
         <div className="workspace-id">
           <div className="workspace-icon"><Layers3 size={17} /></div>
-          <div><strong>Gradyn workspace</strong><small>CBSE Classes 6–8</small></div>
+          <div><strong>MarkWise workspace</strong><small>CBSE Classes 6–8</small></div>
         </div>
       </div>
     </aside>
@@ -430,7 +430,7 @@ export default function Reader() {
             <button className="button secondary compact" disabled={filteredCount <= listOffset + 12} onClick={() => setListOffset(offset => offset + 12)}>More uploads</button>
           </div>}
         </section>
-        <footer className="site-foot"><span>Gradyn · Handwritten answer-sheet reader</span><a href="#reader">Back to reader <ArrowUpRight size={14} /></a></footer>
+        <footer className="site-foot"><span>MarkWise · Handwritten answer-sheet reader</span><a href="#reader">Back to reader <ArrowUpRight size={14} /></a></footer>
       </main>
     </div>
     {dialog === "upload" && <UploadDialog close={() => setDialog(null)} onUploaded={upload => {

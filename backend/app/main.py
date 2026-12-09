@@ -19,7 +19,7 @@ ALLOWED_ORIGINS = os.getenv(
 ).split(",")
 
 
-app = FastAPI(title="Gradyn Answer Sheet Reader", version="0.1.0")
+app = FastAPI(title="MarkWise Answer Sheet Reader", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -88,7 +88,7 @@ def queue_file(data: bytes, name: str, sample: bool = False) -> dict:
 def health():
     with Session() as db:
         db.execute(select(Upload.id).limit(1))
-    return {"status": "healthy", "service": "gradyn-reader"}
+    return {"status": "healthy", "service": "markwise-reader"}
 
 
 @app.post(f"{API}/uploads", status_code=202)

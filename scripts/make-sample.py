@@ -74,7 +74,7 @@ def draw_page(number, answers):
 def main():
     DESTINATION.mkdir(parents=True, exist_ok=True)
     pdf = canvas.Canvas(str(DESTINATION / "class-8-science.pdf"), pagesize=A4)
-    pdf.setTitle("Class 8 Science | Synthetic Gradyn sample")
+    pdf.setTitle("Class 8 Science | Synthetic MarkWise sample")
     references = []
     for number, answers in enumerate(ANSWERS, 1):
         page, reference = draw_page(number, answers)

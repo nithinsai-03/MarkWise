@@ -1,4 +1,4 @@
-# Gradyn engineering specification
+# MarkWise engineering specification
 
 CBSE Classes 6–8 · English handwriting · Pan-India pilot · v1.0 design
 

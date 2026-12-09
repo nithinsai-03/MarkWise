@@ -12,7 +12,7 @@ from .documents import enhance, page_images
 from .models import Page, Session, Upload, now, upload_directory
 from .ocr import LocalOCR, OCRProvider
 
-log = logging.getLogger("gradyn.worker")
+log = logging.getLogger("markwise.worker")
 LEASE = timedelta(minutes=3)
 
 
