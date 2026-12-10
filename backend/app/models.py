@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Uuid, create_engine
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, String, Uuid, create_engine
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -53,10 +53,43 @@ class Page(Base):
     text: Mapped[str]
     confidence: Mapped[float | None]
     regions: Mapped[list[dict]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    barcodes: Mapped[list[str]] = mapped_column(JSON, default=list)
     flags: Mapped[list[str]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     provider: Mapped[str | None]
     recognition_seconds: Mapped[float | None]
     provider_cost_inr: Mapped[float | None]
+
+
+class Exam(Base):
+    __tablename__ = "exams"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(140))
+    revision: Mapped[int] = mapped_column(default=0)
+    rubric: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    assignments: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ExamFile(Base):
+    __tablename__ = "exam_files"
+    __table_args__ = (
+        CheckConstraint("role IN ('students','question-paper','marking-guide')"),
+        Index("ix_exam_files_exam", "exam_id", "role"),
+    )
+
+    upload_id: Mapped[UUID] = mapped_column(ForeignKey("uploads.id", ondelete="CASCADE"), primary_key=True)
+    exam_id: Mapped[UUID] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(16))
+
+
+class GradeDraft(Base):
+    __tablename__ = "grade_drafts"
+    __table_args__ = (CheckConstraint("revision > 0"),)
+
+    source: Mapped[str] = mapped_column(String(160), primary_key=True)
+    revision: Mapped[int]
+    decisions: Mapped[dict] = mapped_column(JSON)
 
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)

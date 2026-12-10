@@ -24,6 +24,7 @@ export type Upload = {
   media_type: string;
   bytes: number;
   sample: boolean;
+  can_grade?: boolean;
   status: Status;
   page_count: number;
   pages_processed: number;
@@ -40,6 +41,7 @@ export const SAMPLE: Detail = {
   media_type: "application/pdf",
   bytes: 0,
   sample: true,
+  can_grade: true,
   status: "ready",
   page_count: samplePages.length,
   pages_processed: samplePages.length,
@@ -76,7 +78,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : `Request failed (${response.status}).`);
+    const validation = Array.isArray(error.detail) ? error.detail[0]?.msg : undefined;
+    const message = typeof error.detail === "string" ? error.detail : validation;
+    throw new Error(typeof message === "string" ? message.replace(/^Value error, /, "") : `Request failed (${response.status}).`);
   }
   return response.json();
 }

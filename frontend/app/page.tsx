@@ -3,13 +3,15 @@
 import {
   AlertCircle, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleHelp, Clipboard, FileScan, FileText, FlaskConical,
-  History, LoaderCircle, Maximize, Minus, Plus, ScanLine, ScanText, UploadCloud, X,
+  History, ListChecks, LoaderCircle, Maximize, Minus, Plus, ScanLine, ScanText, UploadCloud, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import {
   API, LOCAL_SAMPLE, SAMPLE, formatFileSize, imageSource, request, statusLabel, uploadDate,
   type Detail, type Page, type Upload, type Uploads,
 } from "./reader";
+
+import GradeReview from "./grade-review";
 
 const emptyUploads: Uploads = { uploads: [], stats: { files: 0, pages: 0, attention: 0 } };
 const batchLimit = 10;
@@ -288,6 +290,7 @@ export default function Reader() {
   const [filter, setFilter] = useState<"all" | "attention">("all");
   const [listOffset, setListOffset] = useState(0);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [grading, setGrading] = useState(false);
   const load = useRef(0);
   const selection = useRef<string | null>(null);
 
@@ -322,6 +325,7 @@ export default function Reader() {
     setSelected(id);
     setPageNumber(1);
     setLibraryOpen(false);
+    setGrading(false);
     if (id === LOCAL_SAMPLE) setDetail(SAMPLE);
   }
 
@@ -361,6 +365,9 @@ export default function Reader() {
   const filteredCount = filter === "attention" ? list.stats.attention : list.stats.files;
   const running = display?.status === "processing" || display?.status === "queued";
   const samplePreview = display?.id === LOCAL_SAMPLE;
+  const canGrade = display?.can_grade && display.id === detail.id
+    && detail.pages.length > 0 && detail.pages.length === detail.page_count
+    && (display.status === "ready" || display.status === "needs_review");
 
   return <div className="app">
     <a className="skip-link" href="#reader">Skip to document reader</a>
@@ -368,6 +375,7 @@ export default function Reader() {
       <a href="#reader" aria-label="MarkWise home"><Brand /></a>
       <div className="workspace-context"><span className="header-divider" /><span>School workspace</span><ChevronRight size={14} /><strong>Answer sheets</strong></div>
       <div className="topbar-actions">
+        <a className="guide-button" href="/class-grading"><ListChecks size={17} />Class grading</a>
         <span className={`connection ${online === false ? "offline" : ""}`}><i />{online === false ? "Offline preview" : online ? "Connected" : "Connecting…"}</span>
         <button className="guide-button" aria-label="Reader guide" onClick={() => setDialog("help")}><CircleHelp size={17} /><span>Reader guide</span></button>
       </div>
@@ -379,6 +387,10 @@ export default function Reader() {
           <button className="button secondary" onClick={runSample} disabled={sampleBusy}>
             {sampleBusy ? <LoaderCircle size={17} className="spin" /> : <FlaskConical size={17} />} Try sample
           </button>
+          <button className="button secondary" onClick={() => {
+            choose(LOCAL_SAMPLE);
+            setGrading(true);
+          }}><ListChecks size={17} />Grade sample</button>
           <button className="button primary" onClick={() => { setNotice(""); setDialog("upload"); }}><Plus size={18} />Upload sheets</button>
         </div>
       </div>
@@ -447,10 +459,13 @@ export default function Reader() {
               {display && !samplePreview && <Status status={display.status} />}
               {display && <a className="icon-button original-download" aria-label="Download source file" title="Download source file"
                 href={samplePreview ? "/sample/class-8-science.pdf" : `${API}/api/v1/uploads/${display.id}/original`} download><ArrowDownToLine size={17} /></a>}
-              {display && <PageSelector number={pageNumber} total={display.page_count} change={setPageNumber} />}
+              {canGrade && <button className="button secondary compact" onClick={() => setGrading(value => !value)}>
+                {grading ? "Read sheet" : "Grade sheet"}
+              </button>}
+              {display && !grading && <PageSelector number={pageNumber} total={display.page_count} change={setPageNumber} />}
             </div>
           </div>
-          {samplePreview && <div className="sample-notice"><FlaskConical size={14} /><span>You’re viewing a synthetic practice sheet.</span><button className="text-button" onClick={() => setDialog("upload")}>Upload your own <ArrowRight size={13} /></button></div>}
+          {samplePreview && !grading && <div className="sample-notice"><FlaskConical size={14} /><span>You’re viewing a synthetic practice sheet.</span><button className="text-button" onClick={() => setDialog("upload")}>Upload your own <ArrowRight size={13} /></button></div>}
           {running && <div className="progress-banner" aria-live="polite">
             <LoaderCircle className="spin" size={17} /><span>{display.status === "queued" ? "Your sheet is queued for reading" : `Processing pages · ${display.pages_processed} of ${display.page_count} complete`}</span>
             <progress value={display.pages_processed} max={display.page_count} aria-label="Pages processed" />
@@ -460,7 +475,7 @@ export default function Reader() {
               <AlertCircle size={17} /><span>{display.error ?? "Review flagged pages against the source before using the extracted text."}</span>
               <button className="button secondary compact" disabled={retrying} onClick={retry}>{retrying ? "Retrying…" : "Retry OCR"}</button>
             </div>}
-          {page ? <PageReview key={`${display?.id}-${page.number}-${page.image_url}`} upload={detail} page={page} /> :
+          {grading && canGrade ? <GradeReview key={detail.id} sheet={detail} /> : page ? <PageReview key={`${display?.id}-${page.number}-${page.image_url}`} upload={detail} page={page} /> :
             <div className="viewer-empty" aria-live="polite">
               {running ? <LoaderCircle className="spin" size={30} /> : <FileScan size={30} />}
               <h3>{running ? "Preparing this page" : "Page preview unavailable"}</h3>

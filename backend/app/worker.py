@@ -8,8 +8,9 @@ from uuid import UUID
 from PIL import UnidentifiedImageError
 from sqlalchemy import and_, delete, or_, select, update
 
+from .barcodes import read_ids
 from .documents import enhance, page_images
-from .models import Page, Session, Upload, now, upload_directory
+from .models import ExamFile, Page, Session, Upload, now, upload_directory
 from .ocr import LocalOCR, OCRProvider
 
 log = logging.getLogger("markwise.worker")
@@ -22,6 +23,7 @@ class Job:
     media_type: str
     page_count: int
     attempt: int
+    read_barcodes: bool = False
 
 
 def claim_next() -> Job | None:
@@ -46,7 +48,8 @@ def claim_next() -> Job | None:
         ).one_or_none()
         if row is None:
             return None
-        job = Job(*row)
+        class_file = db.get(ExamFile, row.id)
+        job = Job(*row, read_barcodes=class_file is not None and class_file.role == "students")
         db.execute(delete(Page).where(Page.upload_id == job.id))
         return job
 
@@ -67,6 +70,13 @@ def process(job: Job, provider: OCRProvider) -> None:
             image.save(original)
             prepared, flags = enhance(image)
             prepared.save(enhanced)
+            barcodes = []
+            if job.read_barcodes:
+                try:
+                    barcodes = read_ids(image)
+                except Exception:
+                    log.exception("Barcode reading failed for upload %s page %s", job.id, number)
+                    flags.append("Barcode reading failed")
             result = None
             recognition_started = time.monotonic()
             if "Possible blank page" not in flags:
@@ -93,7 +103,7 @@ def process(job: Job, provider: OCRProvider) -> None:
                     upload_id=job.id, number=number, attempt=job.attempt, width=image.width, height=image.height,
                     text=result.text if result else "", confidence=result.confidence if result else None,
                     regions=[region.model_dump(mode="json") for region in result.regions] if result else [],
-                    flags=flags, provider=result.provider if result else None,
+                    barcodes=barcodes, flags=flags, provider=result.provider if result else None,
                     provider_cost_inr=result.cost_inr if result else None, recognition_seconds=recognition_seconds,
                 ))
         if count != job.page_count:

@@ -9,3 +9,5 @@ SAMPLE = ROOT / "frontend" / "public" / "sample" / "class-8-science.pdf"
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 30
 MAX_IMAGE_PIXELS = 24_000_000
+MAX_CLASS_BYTES = 100 * 1024 * 1024
+MAX_CLASS_PAGES = 180

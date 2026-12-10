@@ -1,6 +1,6 @@
-# MarkWise · Answer Sheet Reader
+# MarkWise
 
-MarkWise v0.1 turns English-language handwritten answer-sheet scans into text and keeps the document beside the transcription. The product scope is CBSE Classes 6–8.
+MarkWise turns English-language handwritten answer-sheet scans into text and keeps the document beside the transcription. The product scope is CBSE Classes 6–8.
 
 - Upload up to ten PDF, JPEG, or PNG files per batch. Each file can be up to 20 MB and each PDF up to 30 pages.
 - The FastAPI service preserves the upload, queues it in the database, and returns its ID. A separate worker renders and enhances pages, runs local OCR, and records progress and quality flags.
@@ -42,6 +42,34 @@ export GRADYN_DATABASE_URL=postgresql+psycopg2://gradyn:gradyn_local@127.0.0.1:5
 ```
 
 `GRADYN_DATA` overrides the data directory. For different ports, set `NEXT_PUBLIC_GRADYN_API` before starting Next.js and set `GRADYN_FRONTEND_ORIGINS` to a comma-separated list before starting the API. Use the same data directory and database URL for the worker and API.
+
+## Grade the Class 8 Science sample
+
+Choose **Grade sample** to open the bundled sheet and its versioned synthetic key. Alternatively, run **Try sample** to exercise live recognition and use **Grade sheet** after processing.
+
+1. Review the suggested match for Q1 or Q2 against the highlighted line on the original scan. To correct the match, choose a page and select a different recognized line. Use the full page when the handwriting is visible but OCR missed it.
+2. Edit the answer if needed, then choose **Confirm and score**. Q1 accepts one option or its exact text. Q2 ignores case, spacing, and a trailing period.
+3. Use **Confirm blank** for a verified blank answer or **Save for review** when the evidence is unclear. Pending questions stay out of the reviewed subtotal.
+
+The two-question draft and review decisions persist per sample sheet and OCR attempt. The prototype uses the synthetic key for this sample only. Run the migrations before opening the grading view.
+
+## Grade a class exam
+
+Open **Class grading** from the reader and create an exam. Use the two upload sections to attach the student scans and the teacher documents.
+
+1. **Students’ answer sheets.** Upload a combined PDF or add individual PDFs and photos. Use a numeric barcode on each main sheet. On additional sheets, write the same number near the top, for example `Student ID: 00421`. Keep leading zeros. Numbering the additional pages `Page 2`, `Page 3`, and so on lets MarkWise order them even when they were scanned out of sequence.
+2. **Teacher’s documents.** Upload the question paper and the teacher’s answer sheet with the marks available for each question. Use **Marking rules** to check or enter the accepted answers and criteria, then approve the guide. The following format prefills rules when the text can be extracted.
+
+   ```text
+   Q1 | mcq | 1 | B
+   Q2 | exact | 1 | chlorophyll
+   Q3 | rubric | 2 | 1: Names the process; 1: Explains the role of light
+   ```
+
+3. In **Page groups**, check the matches and assign pages with unreadable or conflicting numbers. Download a separate PDF for each student.
+4. In **Results**, check the suggested marks for clear MCQ and exact-text matches. Review unclear or unmatched answers against the original scan and award written-answer marks by criterion. Download the draft class marks as CSV.
+
+Student PDFs can contain up to 180 pages and be up to 100 MB per file. Teacher uploads use the reader limits of 30 pages per PDF and 20 MB per file.
 
 ## Evaluate OCR
 

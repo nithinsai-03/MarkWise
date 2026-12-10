@@ -1,17 +1,16 @@
-import hashlib
 import os
-import shutil
-from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import func, select, update
 
-from .config import MAX_BYTES, SAMPLE
-from .documents import InvalidDocument, inspect_content
-from .models import Page, Session, Upload, upload_directory
+from .config import MAX_BYTES, MAX_CLASS_BYTES, SAMPLE
+from .class_routes import router as class_router
+from .intake import staged_upload
+from .grade_routes import router as grading_router, uses_sample_key
+from .models import ExamFile, Page, Session, Upload, upload_directory
 
 API = "/api/v1"
 ALLOWED_ORIGINS = os.getenv(
@@ -19,7 +18,9 @@ ALLOWED_ORIGINS = os.getenv(
 ).split(",")
 
 
-app = FastAPI(title="MarkWise Answer Sheet Reader", version="0.1.0")
+app = FastAPI(title="MarkWise", version="0.2.0")
+app.include_router(grading_router)
+app.include_router(class_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -32,13 +33,16 @@ app.add_middleware(
 async def limit_upload(request, call_next):
     origin = request.headers.get("origin")
     if request.method == "POST" and origin and origin not in ALLOWED_ORIGINS:
-        return JSONResponse({"detail": "This origin cannot queue local documents."}, 403)
-    if request.method == "POST" and request.url.path == f"{API}/uploads":
+        return JSONResponse({"detail": "This origin cannot modify the local workspace."}, 403)
+    path = request.url.path
+    is_class_upload = path.startswith(f"{API}/exams/") and "/files/" in path
+    if request.method == "POST" and (path == f"{API}/uploads" or is_class_upload):
+        max_bytes = MAX_CLASS_BYTES if is_class_upload and path.endswith("/students") else MAX_BYTES
         length = request.headers.get("content-length")
         if length is None:
             return JSONResponse({"detail": "Upload must include its content length."}, 411)
-        if not length.isdecimal() or int(length) > MAX_BYTES + 64 * 1024:
-            return JSONResponse({"detail": "Each file must be 20 MB or smaller."}, 413)
+        if not length.isdecimal() or int(length) > max_bytes + 64 * 1024:
+            return JSONResponse({"detail": f"Each file must be {max_bytes // 1024**2} MB or smaller."}, 413)
     return await call_next(request)
 
 
@@ -46,6 +50,7 @@ def summary(upload: Upload, pages_processed: int) -> dict:
     return {
         "id": upload.id, "name": upload.name, "media_type": upload.media_type, "bytes": upload.bytes,
         "sha256": upload.sha256, "sample": upload.sample, "status": upload.status,
+        "can_grade": uses_sample_key(upload),
         "page_count": upload.page_count, "pages_processed": pages_processed, "error": upload.error,
         "processing_seconds": upload.processing_seconds,
         "created_at": upload.created_at.isoformat() if upload.created_at.tzinfo else f"{upload.created_at.isoformat()}Z",
@@ -62,25 +67,9 @@ def public_page(page: Page) -> dict:
 
 
 def queue_file(data: bytes, name: str, sample: bool = False) -> dict:
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "Each file must be 20 MB or smaller.")
-    try:
-        media_type, count = inspect_content(data)
-    except InvalidDocument as error:
-        raise HTTPException(422, str(error)) from error
-    upload = Upload(
-        id=uuid4(), name=Path(name).name[:180] or "Answer sheet", media_type=media_type,
-        bytes=len(data), page_count=count, sha256=hashlib.sha256(data).hexdigest(), sample=sample,
-    )
-    directory = upload_directory(upload.id)
-    directory.mkdir(mode=0o700, parents=True)
-    try:
-        (directory / "original").write_bytes(data)
+    with staged_upload(data, name, sample=sample) as upload:
         with Session.begin() as db:
             db.add(upload)
-    except Exception:
-        shutil.rmtree(directory, ignore_errors=True)
-        raise
     return summary(upload, 0)
 
 
@@ -107,10 +96,12 @@ def list_uploads(
 ):
     counts = select(Page.upload_id, func.count().label("total")).group_by(Page.upload_id).subquery()
     with Session() as db:
+        reader_upload = ~select(ExamFile.upload_id).where(ExamFile.upload_id == Upload.id).exists()
         flagged = Upload.status.in_(["needs_review", "failed"])
         query = (
             select(Upload, func.coalesce(counts.c.total, 0))
             .outerjoin(counts, counts.c.upload_id == Upload.id)
+            .where(reader_upload)
             .order_by(Upload.created_at.desc(), Upload.id.desc()).limit(limit).offset(offset)
         )
         rows = db.execute(query.where(flagged) if attention else query).all()
@@ -118,7 +109,7 @@ def list_uploads(
             select(
                 func.count(Upload.id), func.coalesce(func.sum(counts.c.total), 0),
                 func.count(Upload.id).filter(flagged),
-            ).select_from(Upload).outerjoin(counts, counts.c.upload_id == Upload.id)
+            ).select_from(Upload).outerjoin(counts, counts.c.upload_id == Upload.id).where(reader_upload)
         ).one()
         return {
             "uploads": [summary(upload, pages_done) for upload, pages_done in rows],

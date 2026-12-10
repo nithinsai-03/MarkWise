@@ -17,14 +17,14 @@ class InvalidDocument(ValueError):
     pass
 
 
-def inspect_content(data: bytes) -> tuple[str, int]:
+def inspect_content(data: bytes, *, max_pages: int = MAX_PAGES) -> tuple[str, int]:
     if data[:5] == b"%PDF-":
         try:
             with pymupdf.open(stream=data, filetype="pdf") as document:
                 if document.needs_pass or document.is_encrypted:
                     raise InvalidDocument("Password-protected PDFs are unsupported.")
-                if not 1 <= len(document) <= MAX_PAGES:
-                    raise InvalidDocument(f"Use a PDF with 1 to {MAX_PAGES} pages.")
+                if not 1 <= len(document) <= max_pages:
+                    raise InvalidDocument(f"Use a PDF with 1 to {max_pages} pages.")
                 return PDF, len(document)
         except (pymupdf.FileDataError, RuntimeError) as error:
             raise InvalidDocument("This PDF could not be opened.") from error
