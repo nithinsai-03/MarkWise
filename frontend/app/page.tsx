@@ -1,9 +1,9 @@
 "use client";
 
 import {
-  AlertCircle, ArrowDownToLine, ArrowUpRight, ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft,
-  ChevronRight, ChevronsUpDown, CircleHelp, Clipboard, FileScan, FileText, FlaskConical,
-  History, Layers3, LoaderCircle, Maximize, Minus, Plus, ScanLine, ScanText, UploadCloud, X,
+  AlertCircle, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft,
+  ChevronRight, CircleHelp, Clipboard, FileScan, FileText, FlaskConical,
+  History, LoaderCircle, Maximize, Minus, Plus, ScanLine, ScanText, UploadCloud, X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import {
@@ -25,38 +25,42 @@ function Status({ status }: { status: Upload["status"] }) {
   return <span className={`status ${status}`}><i />{statusLabel[status]}</span>;
 }
 
-function Metric({ icon, label, value, color }: { icon: ReactNode; label: string; value: number; color: string }) {
-  return <div className="metric">
-    <span className={`metric-icon ${color}`}>{icon}</span>
-    <div><p>{label}</p><strong>{value.toLocaleString("en-IN")}</strong></div>
-  </div>;
-}
-
-function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+function Dialog({ title, close, children, busy = false }: { title: string; close: () => void; children: ReactNode; busy?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const modal = dialog.current;
+    modal?.showModal();
+    return () => {
+      modal?.close();
+      opener?.focus({ preventScroll: true });
+    };
+  }, []);
   return <dialog ref={dialog} className="dialog" aria-labelledby="dialog-title"
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <div className="dialog-shell">
       <div className="dialog-title"><h2 id="dialog-title">{title}</h2>
-        <button className="icon-button" aria-label="Close dialog" onClick={close}><X size={19} /></button>
+        <button className="icon-button" aria-label="Close dialog" disabled={busy} onClick={close}><X size={19} /></button>
       </div>
       {children}
     </div>
   </dialog>;
 }
 
-type PendingFile = { file: File; message?: string; state: "waiting" | "uploading" | "uploaded" | "failed" };
+type PendingFile = { file: File; message?: string; state: "waiting" | "uploading" | "uploaded" | "failed"; retryable?: boolean };
 
 function UploadDialog({ close, onUploaded }: { close: () => void; onUploaded: (upload: Upload) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [hovering, setHovering] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
 
   function add(incoming: FileList | null) {
     if (!incoming?.length || busy) return;
+    setSelectionError(incoming.length + files.length > batchLimit
+      ? "You can add 10 files at a time. The remaining files were left out." : "");
     setFiles(current => {
       const added = Array.from(incoming, file => {
         const allowed = /\.(pdf|jpe?g|png)$/i.test(file.name);
@@ -94,7 +98,7 @@ function UploadDialog({ close, onUploaded }: { close: () => void; onUploaded: (u
         patch(index, { state: "uploaded" });
       } catch (error) {
         failures += 1;
-        patch(index, { state: "failed", message: error instanceof Error ? error.message : "Upload failed." });
+        patch(index, { state: "failed", retryable: true, message: error instanceof Error ? error.message : "Upload failed." });
       }
     }
     setBusy(false);
@@ -102,7 +106,7 @@ function UploadDialog({ close, onUploaded }: { close: () => void; onUploaded: (u
   }
 
   const waiting = files.filter(item => item.state === "waiting").length;
-  return <Dialog title="Upload answer sheets" close={() => { if (!busy) close(); }}>
+  return <Dialog title="Upload answer sheets" busy={busy} close={() => { if (!busy) close(); }}>
     <p className="dialog-copy">Choose scanner PDFs or mobile photographs with English handwriting.</p>
     <button className={`dropzone ${hovering ? "dragging" : ""}`} disabled={busy || files.length >= batchLimit}
       onDragOver={event => { event.preventDefault(); setHovering(true); }} onDragLeave={() => setHovering(false)}
@@ -116,12 +120,16 @@ function UploadDialog({ close, onUploaded }: { close: () => void; onUploaded: (u
         add(event.currentTarget.files);
         event.currentTarget.value = "";
       }} />
+    {selectionError && <p className="selection-error" role="alert">{selectionError}</p>}
     {files.length > 0 && <ul className="chosen-files" aria-live="polite">
       {files.map((item, index) => <li key={`${item.file.name}-${index}`}>
         <FileText size={18} />
         <div><strong>{item.file.name}</strong><small className={item.message ? "error-text" : ""}>{item.message ?? formatFileSize(item.file.size)}</small></div>
         {item.state === "uploading" && <LoaderCircle className="spin" size={17} />}
-        {item.state === "uploaded" && <Check className="success-text" size={18} />}
+        {item.state === "uploaded" && <span className="upload-success"><Check size={16} /> Uploaded</span>}
+        {!busy && item.state === "failed" && item.retryable &&
+          <button className="text-button" onClick={() => setFiles(current => current.map((entry, position) =>
+            position === index ? { ...entry, state: "waiting", message: undefined } : entry))}>Retry</button>}
         {!busy && item.state !== "uploaded" && <button className="icon-button" aria-label={`Remove ${item.file.name}`}
           onClick={() => setFiles(current => current.filter((_, position) => position !== index))}><X size={15} /></button>}
       </li>)}
@@ -152,9 +160,12 @@ function PageReview({ upload, page }: { upload: Detail; page: Page }) {
   const [enhanced, setEnhanced] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [active, setActive] = useState<number | null>(null);
+  const [mobileView, setMobileView] = useState<"source" | "text">("source");
+  const [imageError, setImageError] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
   const preview = useRef<HTMLDivElement>(null);
   const activeBox = useRef<HTMLDivElement>(null);
+  const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function selectRegion(index: number) {
     setActive(active === index ? null : index);
@@ -165,9 +176,15 @@ function PageReview({ upload, page }: { upload: Detail; page: Page }) {
     const box = activeBox.current.getBoundingClientRect();
     const panel = preview.current.getBoundingClientRect();
     if (box.top < panel.top + 15 || box.bottom > panel.bottom - 15) {
-      preview.current.scrollBy({ top: box.top - panel.top - panel.height * 0.36, behavior: "smooth" });
+      preview.current.scrollBy({ top: box.top - panel.top - panel.height * 0.36, behavior: reduceMotion() ? "instant" : "smooth" });
     }
-  }, [active]);
+  }, [active, mobileView]);
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timer = setTimeout(() => setCopyState("idle"), 2200);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
   async function copy() {
     try {
@@ -187,18 +204,25 @@ function PageReview({ upload, page }: { upload: Detail; page: Page }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <div className="comparison">
+  return <div className="page-review">
+    <div className="mobile-view-switch" aria-label="Reader view">
+      <button aria-pressed={mobileView === "source"} onClick={() => setMobileView("source")}><FileScan size={16} /> Source scan</button>
+      <button aria-pressed={mobileView === "text"} onClick={() => setMobileView("text")}><ScanText size={16} /> Extracted text</button>
+    </div>
+    <div className={`comparison mobile-${mobileView}`}>
     <section className="viewer-pane" aria-label="Source document">
-      <div className="pane-header"><div className="pane-title"><FileScan size={17} /><h3>Source document</h3></div>
+      <div className="pane-header"><div className="pane-title"><FileScan size={17} /><h3>Source scan</h3></div>
         <div className="segments" aria-label="Image variant">
           <button className={!enhanced ? "selected" : ""} aria-pressed={!enhanced} onClick={() => setEnhanced(false)}>Original</button>
           <button className={enhanced ? "selected" : ""} aria-pressed={enhanced} onClick={() => setEnhanced(true)}>Enhanced</button>
         </div>
       </div>
-      <div className="scan-area" ref={preview}>
-        <div className="sheet" style={{ width: `${zoom * 0.84}%`, maxWidth: `${zoom * 3.6}px`, aspectRatio: `${page.width} / ${page.height}` }}>
+      <div className="scan-area" ref={preview} tabIndex={0} aria-label="Scrollable source scan">
+        {imageError && <div className="page-alert" role="alert"><AlertCircle size={16} />The page image could not load. Reopen the document to try again.</div>}
+        <div className="sheet" style={{ width: `${zoom * 0.84}%`, aspectRatio: `${page.width} / ${page.height}` }}>
           {/* Native images preserve provider coordinates and allow switching evidence variants. */}
           <img src={imageSource(page, enhanced, upload.id === LOCAL_SAMPLE)}
+            onError={() => setImageError(true)} onLoad={() => setImageError(false)}
             alt={`${enhanced ? "Enhanced" : "Original"} scan of page ${page.number}`} width={page.width} height={page.height} />
           {active !== null && page.regions[active] && <div className="region-box" ref={activeBox} aria-hidden="true" style={{
             left: `${100 * page.regions[active].bbox[0]}%`, top: `${100 * page.regions[active].bbox[1]}%`,
@@ -217,15 +241,17 @@ function PageReview({ upload, page }: { upload: Detail; page: Page }) {
       </div>
     </section>
     <section className="transcript-pane" aria-label="Extracted handwriting">
-      <div className="pane-header"><div className="pane-title"><ScanText size={17} /><h3>Recognized text</h3></div>
+      <div className="pane-header"><div className="pane-title"><ScanText size={17} /><h3>Extracted text</h3></div>
         <div className="text-actions">
+          {copyState === "done" && <span className="copy-feedback" role="status">Copied</span>}
           <button className="icon-button" title="Copy page text" aria-label="Copy page text" disabled={!page.text} onClick={copy}>
             {copyState === "done" ? <Check size={16} className="success-text" /> : <Clipboard size={16} />}
           </button>
           <button className="icon-button" title="Download text" aria-label="Download page text" disabled={!page.text} onClick={download}><ArrowDownToLine size={16} /></button>
         </div>
       </div>
-      <div className="transcript">
+      <div className="transcript" tabIndex={0} aria-label="Scrollable extracted text">
+        <p className="transcript-hint">Select a line to find it on the scan.</p>
         {page.flags.length > 0 && <div className="page-alert"><AlertCircle size={16} /><span>{page.flags.join(" · ")}</span></div>}
         {copyState === "failed" && <div className="page-alert" role="alert"><AlertCircle size={16} />Clipboard unavailable. Download the text instead.</div>}
         {copyState === "done" && <span className="visually-hidden" role="status">Text copied.</span>}
@@ -234,15 +260,18 @@ function PageReview({ upload, page }: { upload: Detail; page: Page }) {
             className={`text-line ${active === index ? "active" : ""}`} onClick={() => selectRegion(index)}>
             <span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span><span>{region.text}</span>
           </button>)}
-        </div> : <div className="empty-text"><ScanText size={28} /><p>No recognized text on this page.</p></div>}
+        </div> : <div className="empty-text"><ScanText size={28} /><p>No text was detected. Try a clearer scan.</p></div>}
       </div>
       <div className="pane-footer transcript-footer">
-        <span>{page.provider ?? "Recognition unavailable"}</span>
-        {page.confidence !== null && <span className="confidence" title="Mean raw provider confidence across detected regions. This score has not been calibrated.">
-          <i />OCR signal {(page.confidence * 100).toFixed(0)}%
-        </span>}
+        <span>{page.regions.length} text regions</span>
+        {active !== null && <button className="text-button jump-to-scan" onClick={() => setMobileView("source")}>View on scan <ArrowRight size={13} /></button>}
+        {page.confidence !== null && <details className="confidence-help">
+          <summary aria-label={`About OCR signal ${(page.confidence * 100).toFixed(0)}%`}><span className="confidence"><i />OCR signal {(page.confidence * 100).toFixed(0)}% <CircleHelp size={12} /></span></summary>
+          <p>Recognition can still misread words and symbols. Check important text against the scan.</p>
+        </details>}
       </div>
     </section>
+    </div>
   </div>;
 }
 
@@ -258,6 +287,7 @@ export default function Reader() {
   const [retrying, setRetrying] = useState(false);
   const [filter, setFilter] = useState<"all" | "attention">("all");
   const [listOffset, setListOffset] = useState(0);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const load = useRef(0);
   const selection = useRef<string | null>(null);
 
@@ -291,6 +321,7 @@ export default function Reader() {
     selection.current = id;
     setSelected(id);
     setPageNumber(1);
+    setLibraryOpen(false);
     if (id === LOCAL_SAMPLE) setDetail(SAMPLE);
   }
 
@@ -332,51 +363,80 @@ export default function Reader() {
   const samplePreview = display?.id === LOCAL_SAMPLE;
 
   return <div className="app">
-    <aside className="sidebar">
-      <Brand />
-      <nav aria-label="Workspace">
-        <p className="nav-label">Workspace</p>
-        <a className="nav-link current" href="#reader"><ScanText size={18} /><span>Answer sheet reader</span></a>
-        <a className="nav-link" href="#uploads"><History size={18} /><span>Recent uploads</span></a>
-      </nav>
-      <div className="sidebar-bottom">
-        <button className="nav-link" onClick={() => setDialog("help")}><BookOpen size={18} /><span>Reader guide</span></button>
-        <div className="workspace-id">
-          <div className="workspace-icon"><Layers3 size={17} /></div>
-          <div><strong>MarkWise workspace</strong><small>CBSE Classes 6–8</small></div>
+    <a className="skip-link" href="#reader">Skip to document reader</a>
+    <header className="topbar">
+      <a href="#reader" aria-label="MarkWise home"><Brand /></a>
+      <div className="workspace-context"><span className="header-divider" /><span>School workspace</span><ChevronRight size={14} /><strong>Answer sheets</strong></div>
+      <div className="topbar-actions">
+        <span className={`connection ${online === false ? "offline" : ""}`}><i />{online === false ? "Offline preview" : online ? "Connected" : "Connecting…"}</span>
+        <button className="guide-button" aria-label="Reader guide" onClick={() => setDialog("help")}><CircleHelp size={17} /><span>Reader guide</span></button>
+      </div>
+    </header>
+    <main className="content">
+      <div className="intro">
+        <div><h1>Answer sheet reader</h1><p>Review handwriting. Keep the original in view.</p></div>
+        <div className="intro-actions">
+          <button className="button secondary" onClick={runSample} disabled={sampleBusy}>
+            {sampleBusy ? <LoaderCircle size={17} className="spin" /> : <FlaskConical size={17} />} Try sample
+          </button>
+          <button className="button primary" onClick={() => { setNotice(""); setDialog("upload"); }}><Plus size={18} />Upload sheets</button>
         </div>
       </div>
-    </aside>
-    <div className="main-column">
-      <header className="topbar">
-        <div className="breadcrumb"><Brand /><span>Workspace</span><ChevronRight size={14} /><strong>Answer sheet reader</strong></div>
-        <div className="topbar-actions">
-          <span className={`connection ${online === false ? "offline" : ""}`}><i />{online === false ? "Preview mode" : online ? "Local workspace" : "Connecting…"}</span>
-          <button className="icon-button help" aria-label="Reader guide" title="Reader guide" onClick={() => setDialog("help")}><CircleHelp size={20} /></button>
+      <div className="workspace-summary">
+        <div className="summary-items" aria-label="Workspace statistics">
+          <span><FileText size={15} /><strong>{list.stats.files}</strong> files uploaded</span>
+          <span><ScanLine size={15} /><strong>{list.stats.pages}</strong> pages processed</span>
+          <button className={list.stats.attention ? "attention-count" : ""} onClick={() => { setFilter("attention"); setListOffset(0); setLibraryOpen(true); }}>
+            <AlertCircle size={15} /><strong>{list.stats.attention}</strong> {list.stats.attention === 1 ? "needs" : "need"} attention
+          </button>
         </div>
-      </header>
-      <main id="reader" className="content">
-        <div className="intro">
-          <div><h1>Answer sheet reader</h1><p>Turn scanned answer sheets into text you can review, page by page.</p></div>
-          <div className="intro-actions">
-            <button className="button secondary" onClick={runSample} disabled={sampleBusy}>
-              {sampleBusy ? <LoaderCircle size={17} className="spin" /> : <FlaskConical size={17} />} Try sample
-            </button>
-            <button className="button primary" onClick={() => { setNotice(""); setDialog("upload"); }}><UploadCloud size={19} />Upload sheets</button>
+        <span className="scope">CBSE Classes 6–8 <span>·</span> English</span>
+      </div>
+      {notice && <div className="notice" role="status"><AlertCircle size={17} /><span>{notice}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setNotice("")}><X size={17} /></button></div>}
+      {online === false && !notice && <div className="notice" role="status"><AlertCircle size={17} /><span>The reader is offline. You can explore the saved sample while the service reconnects.</span></div>}
+      <div className="workbench">
+        <aside className={`library ${libraryOpen ? "is-open" : ""}`} aria-label="Answer sheet library">
+          <div className="library-heading"><h2>Recent uploads <span>{list.stats.files}</span></h2>
+            <button className="icon-button library-toggle" aria-label={libraryOpen ? "Collapse uploads" : "Expand uploads"}
+              aria-expanded={libraryOpen} aria-controls="library-content" onClick={() => setLibraryOpen(value => !value)}><ChevronDown size={17} /></button>
           </div>
-        </div>
-        {notice && <div className="notice" role="status"><AlertCircle size={17} /><span>{notice}</span><button className="icon-button" aria-label="Dismiss message" onClick={() => setNotice("")}><X size={17} /></button></div>}
-        <div className="metrics">
-          <Metric icon={<FileText size={21} />} label="Files uploaded" value={list.stats.files} color="blue" />
-          <Metric icon={<ScanLine size={21} />} label="Pages processed" value={list.stats.pages} color="teal" />
-          <Metric icon={<AlertCircle size={21} />} label="Needs attention" value={list.stats.attention} color="amber" />
-        </div>
-        <section className="review" aria-label="Document viewer">
+          <div className="library-content" id="library-content">
+            <div className="library-filters" aria-label="Filter uploads">
+              <button aria-pressed={filter === "all"} onClick={() => { setFilter("all"); setListOffset(0); }}>All files</button>
+              <button aria-pressed={filter === "attention"} onClick={() => { setFilter("attention"); setListOffset(0); }}>Needs attention</button>
+            </div>
+            {list.uploads.length ? <ul className="upload-list">{list.uploads.map(item => <li key={item.id}>
+              <button className={selected === item.id ? "is-selected" : ""} aria-current={selected === item.id ? "true" : undefined}
+                onClick={() => choose(item.id)}>
+                <span className="history-file-icon"><FileText size={19} /></span>
+                <span className="row-title"><strong title={item.name}>{item.name}</strong>
+                  <small>{item.page_count} {item.page_count === 1 ? "page" : "pages"} · {uploadDate(item.created_at)}</small>
+                  <Status status={item.status} />
+                </span>
+              </button>
+            </li>)}</ul> : <div className="history-empty"><History size={24} />
+              <strong>{filter === "attention" ? "All clear" : online === null ? "Loading uploads…" : "Your sheets belong here"}</strong>
+              <span>{filter === "attention" ? "There are no flagged uploads to review." : "Upload your first answer sheet to start reading."}</span>
+              {filter === "all" && <button className="text-button" onClick={() => setDialog("upload")}>Upload a sheet <ArrowRight size={14} /></button>}
+            </div>}
+            {(listOffset > 0 || filteredCount > listOffset + 12) && <div className="history-pagination">
+              <button className="icon-button" aria-label="Previous uploads" disabled={!listOffset} onClick={() => setListOffset(offset => offset - 12)}><ChevronLeft size={17} /></button>
+              <span>{listOffset + 1}–{Math.min(listOffset + 12, filteredCount)} of {filteredCount}</span>
+              <button className="icon-button" aria-label="More uploads" disabled={filteredCount <= listOffset + 12} onClick={() => setListOffset(offset => offset + 12)}><ChevronRight size={17} /></button>
+            </div>}
+            <button className={`sample-file ${samplePreview ? "is-selected" : ""}`} aria-current={samplePreview ? "true" : undefined} onClick={() => choose(LOCAL_SAMPLE)}>
+              <span className="sample-file-icon"><FlaskConical size={18} /></span><span><strong>Explore a sample</strong><small>Class 8 Science · 2 pages</small></span><ArrowRight size={15} />
+            </button>
+            <p className="library-note"><BookOpen size={15} /> Scanner PDFs and mobile photos</p>
+          </div>
+        </aside>
+        <section id="reader" tabIndex={-1} className="review" aria-label="Document viewer">
+
           <div className="review-header">
             <div className="file-heading">
               <div className="document-icon"><FileText size={22} /></div>
               <div>
-                <div className="document-name"><h2>{display?.name ?? "Loading document…"}</h2>
+                <div className="document-name"><h2 title={display?.name}>{display?.name ?? "Loading document…"}</h2>
                   {display?.sample && <span className="sample-label">Sample</span>}</div>
                 <p className="document-details">
                   {display ? <>{display.page_count} {display.page_count === 1 ? "page" : "pages"} <b>·</b> {display.media_type === "application/pdf" ? "PDF document" : "Photograph"} <b>·</b> {display.sample ? "Synthetic practice sheet" : formatFileSize(display.bytes)}</> : "Retrieving page information"}
@@ -390,8 +450,9 @@ export default function Reader() {
               {display && <PageSelector number={pageNumber} total={display.page_count} change={setPageNumber} />}
             </div>
           </div>
+          {samplePreview && <div className="sample-notice"><FlaskConical size={14} /><span>You’re viewing a synthetic practice sheet.</span><button className="text-button" onClick={() => setDialog("upload")}>Upload your own <ArrowRight size={13} /></button></div>}
           {running && <div className="progress-banner" aria-live="polite">
-            <LoaderCircle className="spin" size={17} /><span>{display.status === "queued" ? "Waiting for the OCR worker" : `Processing pages · ${display.pages_processed} of ${display.page_count} complete`}</span>
+            <LoaderCircle className="spin" size={17} /><span>{display.status === "queued" ? "Your sheet is queued for reading" : `Processing pages · ${display.pages_processed} of ${display.page_count} complete`}</span>
             <progress value={display.pages_processed} max={display.page_count} aria-label="Pages processed" />
           </div>}
           {display && (display.status === "failed" || display.status === "needs_review") &&
@@ -406,33 +467,9 @@ export default function Reader() {
               <p>{running ? "The scan and text will appear here as soon as processing finishes." : "Choose another page or upload a readable scan."}</p>
             </div>}
         </section>
-        <section id="uploads" className="history">
-          <div className="section-header">
-            <div><h2>Recent uploads</h2><p>Open an answer sheet to review its pages.</p></div>
-            <div className="filter-control"><ChevronsUpDown size={15} /><select aria-label="Filter uploads" value={filter}
-              onChange={event => { setFilter(event.target.value as "all" | "attention"); setListOffset(0); }}>
-              <option value="all">All uploads</option><option value="attention">Needs attention</option>
-            </select></div>
-          </div>
-          {list.uploads.length ? <ul className="upload-list">{list.uploads.map(item => <li key={item.id}>
-            <button onClick={() => { choose(item.id); document.getElementById("reader")?.scrollIntoView({ behavior: "smooth" }); }}>
-              <span className="history-file-icon"><FileText size={19} /></span>
-              <span className="row-title"><strong>{item.name}</strong>
-                <small>{item.page_count} {item.page_count === 1 ? "page" : "pages"} · {uploadDate(item.created_at)}{item.sample && " · Sample"}</small></span>
-              <Status status={item.status} /><ArrowRight className="row-arrow" size={18} />
-            </button>
-          </li>)}</ul> : <div className="history-empty"><History size={24} />
-            <strong>{filter === "attention" ? "No flagged uploads" : "No uploads yet"}</strong>
-            <span>{filter === "attention" ? "Switch to all uploads to see every file." : "Upload a sheet or run the sample to start a new OCR job."}</span>
-          </div>}
-          {(listOffset > 0 || filteredCount > listOffset + 12) && <div className="history-pagination">
-            <button className="button secondary compact" disabled={!listOffset} onClick={() => setListOffset(offset => offset - 12)}>Previous uploads</button>
-            <button className="button secondary compact" disabled={filteredCount <= listOffset + 12} onClick={() => setListOffset(offset => offset + 12)}>More uploads</button>
-          </div>}
-        </section>
-        <footer className="site-foot"><span>MarkWise · Handwritten answer-sheet reader</span><a href="#reader">Back to reader <ArrowUpRight size={14} /></a></footer>
-      </main>
-    </div>
+      </div>
+      <footer className="site-foot"><span>Original files preserved. Text linked to its source.</span><button className="text-button" onClick={() => setDialog("help")}>How to review <ArrowRight size={13} /></button></footer>
+    </main>
     {dialog === "upload" && <UploadDialog close={() => setDialog(null)} onUploaded={upload => {
       setListOffset(0);
       setFilter("all");

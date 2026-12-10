@@ -68,7 +68,12 @@ export function imageSource(page: Page, enhanced: boolean, sample: boolean) {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}/api/v1${path}`, { cache: "no-store", ...init });
+  let response: Response;
+  try {
+    response = await fetch(`${API}/api/v1${path}`, { cache: "no-store", ...init });
+  } catch {
+    throw new Error("The reader service is unavailable. Check the connection and retry.");
+  }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(typeof error.detail === "string" ? error.detail : `Request failed (${response.status}).`);
