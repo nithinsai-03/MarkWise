@@ -33,7 +33,7 @@ Run each process in its own terminal from the project directory.
 npm --prefix frontend start
 ```
 
-Open [the reader](http://127.0.0.1:3000). [API documentation](http://127.0.0.1:8000/docs) is available separately. The default runtime uses a local SQLite file and local document storage under `.data/`. Uploads persist across API and worker restarts. Keep both services bound to loopback and use synthetic or authorized de-identified material during development. The prototype assumes a trusted local operator.
+Open [class grading](http://127.0.0.1:3000) or the [answer sheet reader](http://127.0.0.1:3000/reader). [API documentation](http://127.0.0.1:8000/docs) is available separately. The default runtime uses a local SQLite file and local document storage under `.data/`. Uploads persist across API and worker restarts. Keep both services bound to loopback and use synthetic or authorized de-identified material during development. The prototype assumes a trusted local operator.
 
 For PostgreSQL, start the development container with `docker compose up -d postgres`. Export the same connection string in the API, worker, and migration shells before running the migration.
 
@@ -42,3 +42,17 @@ export GRADYN_DATABASE_URL=postgresql+psycopg2://gradyn:gradyn_local@127.0.0.1:5
 ```
 
 `GRADYN_DATA` overrides the data directory. For different ports, set `NEXT_PUBLIC_GRADYN_API` before starting Next.js and set `GRADYN_FRONTEND_ORIGINS` to a comma-separated list before starting the API. Use the same data directory and database URL for the worker and API.
+
+### Optional model configuration
+
+Install the local DeBERTa model with the same data directory as the API, then restart the API.
+
+```sh
+(cd backend && ../.venv/bin/python -m app.install_semantic_model)
+```
+
+For hosted Qwen grading, set `OPENROUTER_API_KEY` in the API environment or save the key as the only line in `.data/openrouter-key`. If you set `GRADYN_DATA`, use that directory for the key file. Keep the key private.
+
+In **Review marks**, choose **Grade written answers**. MarkWise sends only the question, relevant marking criteria, and recognized answer text with known student names and IDs masked. Scans and OCR stay local. MarkWise requires an OpenRouter endpoint with zero data retention and structured output support.
+
+MarkWise tries Qwen first and continues with local DeBERTa if OpenRouter is unavailable. It keeps verified Qwen results and uses phrase matching if DeBERTa is unavailable. The review screen and individual PDFs show the reason for each mark beside the scanned answer.

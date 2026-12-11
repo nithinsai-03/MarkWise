@@ -8,7 +8,7 @@ import { errorText, EXAMS, post, ruleLabel, type Exam, type RubricData, type Rul
 type RuleInput = Omit<Rule, "accepted" | "criteria"> & { lines: string };
 function editable(rule: Rule): RuleInput {
   return { id: rule.id, prompt: rule.prompt, kind: rule.kind, marks: rule.marks,
-    lines: rule.kind === "rubric" ? rule.criteria.map(item => `${item.marks}: ${item.label}`).join("\n") : rule.accepted.join("\n") };
+    lines: rule.kind === "rubric" ? rule.criteria.map(item => `${item.marks}: ${item.label}${item.keywords ? " => " + (item.keywords.join(" | ") || "manual") : ""}`).join("\n") : rule.accepted.join("\n") };
 }
 
 function MarkingEditor({ exam, data, reload }: { exam: Exam; data: RubricData; reload: () => void }) {
@@ -32,10 +32,16 @@ function MarkingEditor({ exam, data, reload }: { exam: Exam; data: RubricData; r
     try {
       const questions = rules.map(rule => {
         const lines = rule.lines.split("\n").map(line => line.trim()).filter(Boolean);
+        const sourceRule = [...data.approved, ...data.suggestions].find(item => item.id === rule.id);
         const criteria = rule.kind === "rubric" ? lines.map(line => {
           const match = /^(\d+(?:\.\d{1,2})?)\s*:\s*(\S.*)$/.exec(line);
           if (!match) throw new Error(`${rule.id || "A question"} needs “marks: description” on each criterion line.`);
-          return { marks: match[1], label: match[2] };
+          const [description, ...phrases] = match[2].split("=>");
+          const label = description.trim();
+          const custom = phrases.join("=>").trim();
+          const source = sourceRule?.criteria.find(item => item.label === label && Number(item.marks) === Number(match[1]));
+          return { marks: match[1], label, model_answer: source?.model_answer,
+            keywords: phrases.length ? (custom === "manual" ? [] : custom.split("|").map(word => word.trim()).filter(Boolean)) : undefined };
         }) : [];
         const number = rule.id.trim().replace(/^q\s*/i, "").toLowerCase();
         return { id: `Q${number}`, prompt: rule.prompt, marks: rule.marks, kind: rule.kind,
@@ -77,7 +83,7 @@ function MarkingEditor({ exam, data, reload }: { exam: Exam; data: RubricData; r
       <form className="class-rule-form" onSubmit={event => { event.preventDefault(); void approve(); }}>
         <fieldset disabled={saving}>
           <legend className="visually-hidden">Marking rules</legend>
-          {rules.map((rule, index) => <fieldset className="class-rule" key={index}>
+          {rules.map((rule, index) => <details className="rule-fold" key={index} open={!rule.id || undefined}><summary>{rule.id || "New question"} · {rule.marks || "0"} marks</summary><fieldset className="class-rule">
             <legend>{rule.id || "New question"}</legend>
             <div className="class-rule-fields">
               <label>Question number<input value={rule.id} required placeholder="Q1" onChange={event => edit(index, { id: event.target.value })} /></label>
@@ -96,7 +102,13 @@ function MarkingEditor({ exam, data, reload }: { exam: Exam; data: RubricData; r
             </label>
             <p className="class-hint">{rule.kind === "rubric" ? "Enter marks and a description on each line. The marks must add up to the question maximum."
               : rule.kind === "mcq" ? "Enter one option letter per line." : "Enter one accepted wording per line."}</p>
-          </fieldset>)}
+            {rule.kind === "rubric" && <details className="class-reference">
+              <summary>Set keywords for a criterion</summary>
+              <p>MarkWise can use the teacher’s wording from the guide. Add phrases to look for using the example below.</p>
+              <pre>1: Chloroplast difference =&gt; plant cells contain chloroplasts | chloroplasts are absent in animal cells</pre>
+              <p>Separate accepted phrases with |. Use =&gt; manual for a criterion the teacher will score from the scan.</p>
+            </details>}
+          </fieldset></details>)}
           {!rules.length && <p className="class-hint">Add your first rule or upload a structured teacher guide to prefill the question list.</p>}
           <div className="class-materials">
             <button type="button" className="button secondary" onClick={() => {

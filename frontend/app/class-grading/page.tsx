@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Barcode, ClipboardList, FileStack, FileText, Plus, UploadCloud } from "lucide-react";
+import { ArrowLeft, Barcode, FileText, Plus, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatFileSize, request, statusLabel } from "../reader";
 import MarkingGuide from "./marking-guide";
@@ -9,7 +9,7 @@ import StudentResults from "./student-results";
 import { errorText, EXAMS, post, type Exam, type ExamFile, type ExamName, type Role } from "./records";
 import "./workspace.css";
 
-const stages = ["Uploads", "Page groups", "Marking rules", "Results"] as const;
+const stages = ["Add papers", "Check pages", "Review marks"] as const;
 type Stage = typeof stages[number];
 
 function UploadFiles({ exam, role, label, refresh }: { exam: Exam; role: Role; label: string; refresh: () => Promise<void> }) {
@@ -86,37 +86,34 @@ function UploadFiles({ exam, role, label, refresh }: { exam: Exam; role: Role; l
 }
 
 function ClassUploads({ exam, refresh }: { exam: Exam; refresh: () => Promise<void> }) {
-  return <>
-    <div className="class-section-heading">
-      <div><h2>Uploads</h2><p>Add the two sets of documents for this class exam.</p></div>
-    </div>
-    <div className="class-upload-grid">
-      <section>
-        <h3><FileStack size={19} />Students’ answer sheets</h3>
-        <p>Upload a batch PDF, individual PDFs, or photos. You can include main and additional sheets in the same batch.</p>
-        <p className="class-format"><Barcode size={17} />The main sheet needs a numeric barcode. On additional sheets, write the same number near the top, for example <strong>Student ID: 00421</strong>.</p>
-        <UploadFiles exam={exam} role="students" label="Batch of student scans" refresh={refresh} />
-        <p className="class-hint">Up to 180 pages and 100 MB per PDF. More files can be added to the same exam.</p>
-      </section>
-      <section>
-        <h3><ClipboardList size={19} />Teacher’s documents</h3>
-        <p>Upload the question paper and the teacher’s answer sheet with the marking instructions for each question.</p>
-        <UploadFiles exam={exam} role="question-paper" label="Question paper" refresh={refresh} />
-        <UploadFiles exam={exam} role="marking-guide" label="Teacher answer sheet and marking guide" refresh={refresh} />
-        <details className="class-reference">
-          <summary>Example guide format for automatic extraction</summary>
-          <pre>{`Q1 | mcq | 1 | B\nQ2 | exact | 1 | chlorophyll\nQ3 | rubric | 2 | 1: Names the process; 1: Explains the role of light`}</pre>
-          <p className="class-hint">For other formats, read the extracted text and enter the rules in Marking rules.</p>
-        </details>
-      </section>
-    </div>
-  </>;
+  const choices = [
+    { role: "students" as const, title: "Student answer sheets", hint: "Add the class scans. Each page should show the admission number, name and page number." },
+    { role: "question-paper" as const, title: "Question paper", hint: "Add the questions the class answered." },
+    { role: "marking-guide" as const, title: "Teacher’s answer sheet", hint: "Add the answers and the marks for each question." },
+  ];
+  const [editing, setEditing] = useState<Role | null>(null);
+  const [closed, setClosed] = useState(false);
+  const firstMissing = choices.find(choice => !exam.files.some(file => file.role === choice.role))?.role;
+  const open = editing ?? (closed ? null : firstMissing);
+  return <div className="class-section-body"><h2>Add your papers</h2>
+    {choices.map(({role,title,hint}) => {
+      const files = exam.files.filter(f => f.role === role);
+      const active = open === role;
+      return <section className="paper-choice" key={role}>
+        <button className="paper-toggle" aria-expanded={active} onClick={() => { setClosed(true); setEditing(active ? null : role); }}>
+          <span>{title}</span><small>{files.some(f => f.status === "failed") ? "Check file" : files.length ? "Added" : "Choose file"} {active ? "−" : "+"}</small>
+        </button>
+        <div hidden={!active}><p>{hint}</p><UploadFiles exam={exam} role={role} label={title} refresh={refresh} /></div>
+      </section>;
+    })}
+  </div>;
 }
 
 function ExamWorkspace({ current }: { current: ExamName }) {
   const [exam, setExam] = useState<Exam | null>(null);
-  const [stage, setStage] = useState<Stage>("Uploads");
+  const [stage, setStage] = useState<Stage>("Add papers");
   const [error, setError] = useState("");
+  const [editingGuide, setEditingGuide] = useState(false);
   const ticket = useRef(0);
   const refresh = useCallback(async () => {
     const requestId = ++ticket.current;
@@ -142,7 +139,7 @@ function ExamWorkspace({ current }: { current: ExamName }) {
 
   return <>
     <div className="class-workspace-heading">
-      <h2>{current.name}</h2>
+
       {exam && <p aria-live="polite">{exam.students.length} matched {exam.students.length === 1 ? "student" : "students"}
         {exam.unassigned.length > 0 && ` · ${exam.unassigned.length} ${exam.unassigned.length === 1 ? "page" : "pages"} to assign`}
         {processing && " · Files are processing"}</p>}
@@ -151,13 +148,19 @@ function ExamWorkspace({ current }: { current: ExamName }) {
     {!exam ? <p role="status">Loading class exam…</p> : <>
       <nav className="class-stages" aria-label="Class grading workflow">
         {stages.map(name => <button key={name} type="button" aria-current={stage === name ? "step" : undefined}
-          onClick={() => setStage(name)}>{name}</button>)}
+          onClick={() => setStage(name)}><span>{stages.indexOf(name) + 1}</span>{name}</button>)}
       </nav>
       <section className="review class-panel" aria-label={stage}>
-        {stage === "Uploads" && <ClassUploads exam={exam} refresh={refresh} />}
-        {stage === "Page groups" && <PageGroups exam={exam} refresh={refresh} />}
-        {stage === "Marking rules" && <MarkingGuide exam={exam} reload={refresh} />}
-        {stage === "Results" && <StudentResults exam={exam} refresh={refresh} />}
+        {stage === "Add papers" && <ClassUploads exam={exam} refresh={refresh} />}
+        {stage === "Check pages" && <PageGroups exam={exam} refresh={refresh} />}
+        {stage === "Review marks" && <>
+          {exam.rubric.length > 0 && <button className="text-button guide-edit" onClick={() => setEditingGuide(!editingGuide)}>
+            {editingGuide ? "Back to student marks" : "Edit marking guide"}</button>}
+          {editingGuide || !exam.rubric.length ? <MarkingGuide exam={exam} reload={refresh} /> : <StudentResults exam={exam} refresh={refresh} />}
+        </>}
+        {stage !== "Review marks" && <div className="step-next"><button className="button primary"
+          onClick={() => setStage(stage === "Add papers" ? "Check pages" : "Review marks")}>
+          {stage === "Add papers" ? "Continue to pages" : "Continue to marks"} →</button></div>}
       </section>
     </>}
   </>;
@@ -205,11 +208,11 @@ export default function ClassGrading() {
     <a className="skip-link" href="#class-workspace">Skip to class grading</a>
     <header className="topbar"><a href="/" className="brand" aria-label="MarkWise home">
       <span className="brand-mark"><Barcode size={19} /></span><span>Mark<span className="brand-dot">Wise</span></span>
-    </a><div className="topbar-actions"><a className="guide-button" href="/"><ArrowLeft size={17} />Answer sheet reader</a></div></header>
+    </a><div className="topbar-actions"><a className="guide-button" href="/reader"><ArrowLeft size={17} />Answer sheet reader</a></div></header>
     <main className="content class-workspace" id="class-workspace" tabIndex={-1}>
       <div className="intro">
-        <div><h1>Class grading</h1><p>Group student pages, approve the teacher’s marking rules, and review draft marks for the class.</p></div>
-        {current && <button className="button primary" onClick={() => setNewExam(value => !value)} aria-expanded={newExam}><Plus size={18} />New class exam</button>}
+        <div><h1>Class grading</h1><p>Add your papers, check each booklet, then review the marks.</p></div>
+        {current && <button className="button secondary" onClick={() => setNewExam(value => !value)} aria-expanded={newExam}><Plus size={18} />New class exam</button>}
       </div>
       {current && <label className="class-exam-switch">Class exam<select value={active} onChange={event => setActive(event.target.value)}>
         {exams?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

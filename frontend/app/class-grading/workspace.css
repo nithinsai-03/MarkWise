@@ -104,3 +104,73 @@
   .class-section-body, .class-section-heading, .class-upload-grid > section, .class-question-body { padding-inline: 14px; }
   .class-file-list li { flex-wrap: wrap; }
 }
+
+.class-workspace { max-width: 1020px; padding-top: clamp(22px, 4vw, 54px); }
+.class-workspace .intro { margin-bottom: 28px; }
+.class-workspace .class-exam-switch { margin-bottom: 8px; }
+.class-workspace-heading { margin-bottom: 22px; }
+.class-workspace-heading p { font-size: 14px; }
+.class-panel .class-section-body, .class-panel .class-section-heading { padding: clamp(18px, 3vw, 32px); }
+.class-section-body > h2 { margin: 0 0 18px; font-size: 22px; }
+.class-stages { gap: 8px; margin-bottom: 18px; }
+.class-stages button { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.class-stages button span { border: 1px solid currentColor; border-radius: 50%; width: 24px; line-height: 22px; }
+.paper-choice { border-top: 1px solid var(--line); }
+.paper-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 19px 0; text-align: left; border: 0; background: none; font: inherit; font-weight: 600; }
+.paper-toggle small { color: var(--accent-strong); font-weight: 500; }
+.paper-choice p { max-width: 65ch; color: var(--body); }
+.paper-choice .class-uploader { margin-bottom: 24px; }
+.class-workspace .step-next, .booklet-list, .guide-edit, .student-picker { margin: 0 clamp(18px, 3vw, 32px) 20px; }
+.booklet-list summary { cursor: pointer; padding: 12px 0; }
+.booklet-row { padding: 0 12px; border-top: 1px solid var(--line); }
+.class-panel .guide-edit, .class-panel .student-picker { margin-top: 18px; }
+.class-panel .student-picker { max-width: 350px; }
+.class-dual p { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .class-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .class-stages button { flex-direction: column; font-size: 13px; padding: 6px 3px; }
+}
+.rule-fold { border-bottom: 1px solid var(--line); }
+.rule-fold summary { cursor: pointer; padding: 16px 4px; font-weight: 600; }
+
+.mark-explanation {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.mark-explanation p { margin: 4px 0 0; font-size: 14px; }
+.class-criteria label > span { min-width: 0; overflow-wrap: anywhere; }
+.class-criteria small { margin-top: 4px; line-height: 1.45; }
+.scanned-transcript { margin: 0; }
+.scanned-transcript textarea { margin-top: 6px; }
+.answer-analysis { margin-top: 12px; }
+.answer-analysis dl { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 8px 16px; }
+.answer-analysis dd { margin: 0; }
+
+.question-picker {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px clamp(18px, 3vw, 32px) 20px;
+}
+.question-picker label { flex: 1 1 210px; max-width: 320px; }
+.answer-page-label { padding: 12px 16px; color: var(--muted); font-size: 13px; }
+details.answer-location { display: block; }
+.answer-location label { margin-top: 14px; }
+.class-criteria .criterion-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.criterion-score { flex: none; font-variant-numeric: tabular-nums; }
+.criterion-input { flex: none; text-align: center; }
+.other-mark-actions summary, .answer-location summary { cursor: pointer; font-size: 14px; }
+.other-mark-actions .text-button { margin: 8px 12px 0 0; }
+
+.review-next-student { margin: 16px clamp(18px, 3vw, 32px); }
