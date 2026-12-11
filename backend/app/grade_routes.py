@@ -9,9 +9,10 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DatabaseSession
 
+from .auth import ActiveTeacher, require_upload
 from .config import SAMPLE
 from .grading import KEY_VERSION, QUESTIONS, Review, SaveReview, award, suggest, suggested_matches
-from .models import GradeDraft, Page, Session, Upload
+from .models import Account, GradeDraft, Page, Session, Upload
 
 router = APIRouter(prefix="/api/v1/grading", tags=["sample grading"])
 
@@ -28,16 +29,15 @@ def uses_sample_key(upload: Upload) -> bool:
     return upload.sample or upload.sha256 == sample_source()[0]
 
 
-def read_source(db: DatabaseSession, sheet_id: str) -> tuple[str, dict[int, list[dict]]]:
+def read_source(db: DatabaseSession, sheet_id: str, teacher: Account) -> tuple[str, dict[int, list[dict]]]:
     _, preview_version, preview_pages = sample_source()
     if sheet_id == "sample-preview":
-        return f"{sheet_id}:{preview_version}:{KEY_VERSION}", preview_pages
+        return f"{sheet_id}:{teacher.id}:{preview_version}:{KEY_VERSION}", preview_pages
     try:
-        upload = db.get(Upload, UUID(sheet_id))
+        upload_id = UUID(sheet_id)
     except ValueError:
-        upload = None
-    if upload is None:
-        raise HTTPException(404, "Answer sheet not found.")
+        raise HTTPException(404, "Answer sheet not found.") from None
+    upload = require_upload(db, upload_id, teacher)
     if not uses_sample_key(upload):
         raise HTTPException(422, "This answer sheet does not use the Class 8 Science sample key.")
     if upload.status not in {"ready", "needs_review"}:
@@ -81,21 +81,21 @@ def grade_response(source: str, pages: dict[int, list[dict]], revision: int, dec
 
 
 @router.get("/{sheet_id}")
-def get_draft(sheet_id: str):
+def get_draft(sheet_id: str, teacher: ActiveTeacher):
     with Session() as db:
-        source, pages = read_source(db, sheet_id)
+        source, pages = read_source(db, sheet_id, teacher)
         draft = db.get(GradeDraft, source)
         return grade_response(source, pages, draft.revision if draft else 0, draft.decisions if draft else {})
 
 
 @router.post("/{sheet_id}")
-def save_review(sheet_id: str, change: SaveReview):
+def save_review(sheet_id: str, change: SaveReview, teacher: ActiveTeacher):
     question = next((question for question in QUESTIONS if question.id == change.question_id), None)
     if question is None:
         raise HTTPException(404, "Question not found in the sample key.")
     conflict = HTTPException(409, "The draft or source changed. Reload the draft before saving.")
     with Session.begin() as db:
-        source, pages = read_source(db, sheet_id)
+        source, pages = read_source(db, sheet_id, teacher)
         if source != change.source_version:
             raise conflict
         evidence = change.evidence

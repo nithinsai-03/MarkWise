@@ -13,7 +13,29 @@
   background: var(--surface-muted); color: var(--body); cursor: pointer;
 }
 .class-workspace textarea { font-family: inherit; resize: vertical; }
-.class-exam-switch { width: min(380px, 100%); margin-bottom: 24px; }
+.class-workspace .intro > div { min-width: 0; overflow-wrap: anywhere; }
+.exam-back { min-height: 36px; margin-bottom: 14px; }
+.exam-empty, .exam-list {
+  max-width: 760px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.exam-empty { padding: 22px 24px; }
+.exam-empty h2 { font-size: 17px; font-weight: 650; }
+.exam-empty p { margin-top: 5px; color: var(--body); }
+.exam-list { list-style: none; margin: 0; padding: 0; }
+.exam-list li + li { border-top: 1px solid var(--line); }
+.exam-list button {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  border: 0; background: transparent; border-radius: 8px; color: var(--ink);
+  width: 100%; min-height: 58px; padding: 12px 20px; text-align: left; font-weight: 600;
+}
+.exam-list button span { min-width: 0; overflow-wrap: anywhere; }
+.exam-list button:hover { background: var(--surface-muted); }
+.exam-list button:focus-visible { outline-offset: -3px; }
+.exam-list svg { color: var(--accent); }
+@media (max-width: 540px) {
+  .teacher-reader-label { display: none; }
+  .exam-empty { padding: 18px; }
+}
 .class-create { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
 .class-create label { flex: 0 1 380px; }
 .class-workspace-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
@@ -107,7 +129,6 @@
 
 .class-workspace { max-width: 1020px; padding-top: clamp(22px, 4vw, 54px); }
 .class-workspace .intro { margin-bottom: 28px; }
-.class-workspace .class-exam-switch { margin-bottom: 8px; }
 .class-workspace-heading { margin-bottom: 22px; }
 .class-workspace-heading p { font-size: 14px; }
 .class-panel .class-section-body, .class-panel .class-section-heading { padding: clamp(18px, 3vw, 32px); }

@@ -16,6 +16,23 @@ class Base(DeclarativeBase):
     pass
 
 
+class Account(Base):
+    __tablename__ = "accounts"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(192))
+    role: Mapped[str] = mapped_column(String(24))
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class Upload(Base):
     __tablename__ = "uploads"
     __table_args__ = (
@@ -24,6 +41,7 @@ class Upload(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"), index=True)
     name: Mapped[str]
     media_type: Mapped[str]
     bytes: Mapped[int]
@@ -64,6 +82,7 @@ class Exam(Base):
     __tablename__ = "exams"
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID | None] = mapped_column(ForeignKey("accounts.id"), index=True)
     name: Mapped[str] = mapped_column(String(140))
     revision: Mapped[int] = mapped_column(default=0)
     rubric: Mapped[list[dict]] = mapped_column(JSON, default=list)

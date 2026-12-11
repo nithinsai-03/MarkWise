@@ -33,7 +33,7 @@ Run each process in its own terminal from the project directory.
 npm --prefix frontend start
 ```
 
-Open [class grading](http://127.0.0.1:3000) or the [answer sheet reader](http://127.0.0.1:3000/reader). [API documentation](http://127.0.0.1:8000/docs) is available separately. The default runtime uses a local SQLite file and local document storage under `.data/`. Uploads persist across API and worker restarts. Keep both services bound to loopback and use synthetic or authorized de-identified material during development. The prototype assumes a trusted local operator.
+Open [My Exams](http://127.0.0.1:3000) or the [answer sheet reader](http://127.0.0.1:3000/reader). [API documentation](http://127.0.0.1:8000/docs) is available separately. The default runtime uses a local SQLite file and local document storage under `.data/`. Uploads persist across API and worker restarts. Keep both services bound to loopback and use synthetic or authorized de-identified material during development.
 
 For PostgreSQL, start the development container with `docker compose up -d postgres`. Export the same connection string in the API, worker, and migration shells before running the migration.
 
@@ -42,6 +42,22 @@ export GRADYN_DATABASE_URL=postgresql+psycopg2://gradyn:gradyn_local@127.0.0.1:5
 ```
 
 `GRADYN_DATA` overrides the data directory. For different ports, set `NEXT_PUBLIC_GRADYN_API` before starting Next.js and set `GRADYN_FRONTEND_ORIGINS` to a comma-separated list before starting the API. Use the same data directory and database URL for the worker and API.
+
+### Teacher sign-in
+
+After running the migrations, create a teacher account from a trusted terminal using the same data directory and database as the API. The command prompts for a password.
+
+```sh
+(cd backend && ../.venv/bin/python -m app.teacher_accounts create teacher@example.com)
+```
+
+The teacher can now sign in and create exams in **My Exams**. Exams and scans from earlier versions stay private until explicitly assigned. To assign an existing exam and all of its scans, run the following command with its ID. Use `--upload` for an existing standalone reader upload.
+
+```sh
+(cd backend && ../.venv/bin/python -m app.teacher_accounts claim teacher@example.com --exam EXAM_UUID)
+```
+
+For hosted access, serve the website and API over HTTPS on the same site and set `MARKWISE_SECURE_COOKIES=1` on the API. Set `GRADYN_FRONTEND_ORIGINS` to the website origin.
 
 ### Optional model configuration
 

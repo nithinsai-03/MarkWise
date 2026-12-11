@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import TeacherSession from "./teacher-session";
 import "./globals.css";
 
 const inter = localFont({
@@ -10,8 +11,8 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Answer Sheet Reader | MarkWise",
-  description: "Review English handwriting from CBSE exam scans, page by page.",
+  title: "MarkWise",
+  description: "Upload exam papers, review marks, and download student reports.",
 };
 
 export const viewport: Viewport = {
@@ -22,5 +23,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={inter.variable}><body>{children}</body></html>;
+  return <html lang="en" className={inter.variable}><body><TeacherSession>{children}</TeacherSession></body></html>;
 }

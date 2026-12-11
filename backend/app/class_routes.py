@@ -21,12 +21,13 @@ from .class_grading import (
     analysis, evaluate, group_scans, question_line, question_prompts, reviewed_mark, rubric_suggestions, totals,
 )
 from .annotated_report import report_pdf
+from .auth import ActiveTeacher
 from .config import MAX_BYTES, MAX_CLASS_BYTES, MAX_CLASS_PAGES, MAX_PAGES
 from .documents import PDF
 from .intake import staged_upload
 from .openrouter import RUN_LOCK, HostedGrading, api_key
 from .semantic import semantic_model
-from .models import Exam, ExamFile, GradeDraft, Page, Session, Upload, upload_directory
+from .models import Account, Exam, ExamFile, GradeDraft, Page, Session, Upload, upload_directory
 
 router = APIRouter(prefix="/api/v1/exams", tags=["class grading"])
 FileRole = Literal["students", "question-paper", "marking-guide"]
@@ -43,8 +44,8 @@ class GradeWrittenAnswers(BaseModel):
     local_only: bool = False
 
 
-def require_exam(db: DatabaseSession, exam_id: UUID) -> Exam:
-    exam = db.get(Exam, exam_id)
+def require_exam(db: DatabaseSession, exam_id: UUID, teacher: Account) -> Exam:
+    exam = db.scalar(select(Exam).where(Exam.id == exam_id, Exam.owner_id == teacher.id))
     if exam is None:
         raise HTTPException(404, "Class exam not found.")
     return exam
@@ -58,9 +59,9 @@ def update_exam(db: DatabaseSession, exam: Exam, revision: int, **values):
         raise HTTPException(409, "The class workspace changed. Refresh and try again.")
 
 
-def files_for_exam(db: DatabaseSession, exam_id: UUID) -> list[tuple[str, Upload]]:
+def files_for_exam(db: DatabaseSession, exam: Exam) -> list[tuple[str, Upload]]:
     return db.execute(select(ExamFile.role, Upload).join(Upload, Upload.id == ExamFile.upload_id)
-        .where(ExamFile.exam_id == exam_id).order_by(Upload.created_at, Upload.id)).all()
+        .where(ExamFile.exam_id == exam.id, Upload.owner_id == exam.owner_id).order_by(Upload.created_at, Upload.id)).all()
 
 
 def teacher_files(files: list[tuple[str, Upload]]) -> dict[str, Upload]:
@@ -137,7 +138,7 @@ def rules_with_guide(exam: Exam, guide_text: str, question_text: str) -> list[Ru
 def exam_rules(db: DatabaseSession, exam: Exam) -> list[Rule]:
     if not exam.rubric:
         return []
-    files = teacher_files(files_for_exam(db, exam.id))
+    files = teacher_files(files_for_exam(db, exam))
     return rules_with_guide(exam, extract_teacher_text(db, files.get("marking-guide")),
                             extract_teacher_text(db, files.get("question-paper")))
 
@@ -166,7 +167,7 @@ def all_results(db: DatabaseSession, exam: Exam, groups: dict[str, list[Scan]]) 
 
 
 def student_snapshot(db: DatabaseSession, exam: Exam, student: str):
-    groups, _ = group_scans(student_scans(db, files_for_exam(db, exam.id)), exam.assignments)
+    groups, _ = group_scans(student_scans(db, files_for_exam(db, exam)), exam.assignments)
     if student not in groups:
         raise HTTPException(404, "No unique set of pages was found for this number.")
     papers = groups[student]
@@ -175,35 +176,36 @@ def student_snapshot(db: DatabaseSession, exam: Exam, student: str):
 
 
 @router.get("")
-def list_exams():
+def list_exams(teacher: ActiveTeacher):
     with Session() as db:
-        exams = db.scalars(select(Exam).order_by(Exam.created_at.desc(), Exam.id.desc())).all()
+        exams = db.scalars(select(Exam).where(Exam.owner_id == teacher.id).order_by(Exam.created_at.desc(), Exam.id.desc())).all()
         return [{"id": exam.id, "name": exam.name} for exam in exams]
 
 
 @router.post("", status_code=201)
-def create_exam(payload: CreateExam):
+def create_exam(payload: CreateExam, teacher: ActiveTeacher):
     with Session.begin() as db:
-        exam = Exam(name=payload.name)
+        exam = Exam(name=payload.name, owner_id=teacher.id)
         db.add(exam)
     return {"id": exam.id, "name": exam.name}
 
 
 @router.post("/{exam_id}/files/{role}", status_code=202)
-def add_file(exam_id: UUID, role: FileRole, file: UploadFile):
+def add_file(exam_id: UUID, role: FileRole, file: UploadFile, teacher: ActiveTeacher):
     max_bytes = MAX_CLASS_BYTES if role == "students" else MAX_BYTES
     max_pages = MAX_CLASS_PAGES if role == "students" else MAX_PAGES
     with staged_upload(
         file.file.read(max_bytes + 1), file.filename or role, max_bytes=max_bytes, max_pages=max_pages,
     ) as upload:
         with Session.begin() as db:
-            exam = require_exam(db, exam_id)
-            files = files_for_exam(db, exam.id)
+            exam = require_exam(db, exam_id, teacher)
+            files = files_for_exam(db, exam)
             previous = teacher_files(files).get(role)
             duplicates = [item for kind, item in files if kind == "students"] if role == "students" else [previous]
             if any(item and item.sha256 == upload.sha256 for item in duplicates):
                 raise HTTPException(409, "This document is already attached. Use Retry if processing failed.")
             update_exam(db, exam, exam.revision, **({"rubric": []} if role in TEACHER_ROLES else {}))
+            upload.owner_id = teacher.id
             db.add(upload)
             db.flush()
             db.add(ExamFile(exam_id=exam.id, upload_id=upload.id, role=role))
@@ -211,10 +213,10 @@ def add_file(exam_id: UUID, role: FileRole, file: UploadFile):
 
 
 @router.get("/{exam_id}")
-def get_exam(exam_id: UUID):
+def get_exam(exam_id: UUID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
-        files = files_for_exam(db, exam.id)
+        exam = require_exam(db, exam_id, teacher)
+        files = files_for_exam(db, exam)
         teachers = teacher_files(files)
         active_files = [(role, upload) for role, upload in files if role == "students" or teachers[role].id == upload.id]
         scans = student_scans(db, active_files)
@@ -239,10 +241,10 @@ def get_exam(exam_id: UUID):
 
 
 @router.get("/{exam_id}/rubric")
-def get_rubric(exam_id: UUID):
+def get_rubric(exam_id: UUID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
-        files = teacher_files(files_for_exam(db, exam.id))
+        exam = require_exam(db, exam_id, teacher)
+        files = teacher_files(files_for_exam(db, exam))
         question_paper = extract_teacher_text(db, files.get("question-paper"))
         guide = extract_teacher_text(db, files.get("marking-guide"))
         outline = question_prompts(question_paper)
@@ -258,10 +260,10 @@ def get_rubric(exam_id: UUID):
 
 
 @router.post("/{exam_id}/rubric")
-def approve_rubric(exam_id: UUID, payload: RubricUpdate):
+def approve_rubric(exam_id: UUID, payload: RubricUpdate, teacher: ActiveTeacher):
     with Session.begin() as db:
-        exam = require_exam(db, exam_id)
-        files = teacher_files(files_for_exam(db, exam.id))
+        exam = require_exam(db, exam_id, teacher)
+        files = teacher_files(files_for_exam(db, exam))
         if any(role not in files or files[role].status not in PROCESSED for role in TEACHER_ROLES):
             raise HTTPException(409, "Upload the question paper and the teacher’s marking guide and wait for them to finish processing.")
         rules = [question.model_dump(mode="json", exclude_none=True) for question in payload.questions]
@@ -270,10 +272,10 @@ def approve_rubric(exam_id: UUID, payload: RubricUpdate):
 
 
 @router.post("/{exam_id}/pages/{page_key}/assignment")
-def set_assignment(exam_id: UUID, page_key: str, payload: AssignmentUpdate):
+def set_assignment(exam_id: UUID, page_key: str, payload: AssignmentUpdate, teacher: ActiveTeacher):
     with Session.begin() as db:
-        exam = require_exam(db, exam_id)
-        pages = student_scans(db, files_for_exam(db, exam.id))
+        exam = require_exam(db, exam_id, teacher)
+        pages = student_scans(db, files_for_exam(db, exam))
         if not any(scan.key == page_key for scan in pages):
             raise HTTPException(404, "This student page is no longer available.")
         assignments = dict(exam.assignments)
@@ -299,27 +301,27 @@ def grade_details(exam: Exam, student: str, papers: list[Scan], source: str,
 
 
 @router.get("/{exam_id}/students/{student}")
-def get_student(exam_id: UUID, student: StudentID):
+def get_student(exam_id: UUID, student: StudentID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
+        exam = require_exam(db, exam_id, teacher)
         papers, source, draft = student_snapshot(db, exam, student)
         return grade_details(exam, student, papers, source, draft, exam_rules(db, exam))
 
 
 @router.post("/{exam_id}/students/{student}/grade-written")
-def grade_written_answers(exam_id: UUID, student: StudentID, payload: GradeWrittenAnswers):
+def grade_written_answers(exam_id: UUID, student: StudentID, payload: GradeWrittenAnswers, teacher: ActiveTeacher):
+    with Session() as db:
+        exam = require_exam(db, exam_id, teacher)
+        if payload.exam_revision != exam.revision:
+            raise HTTPException(409, "The papers or marking guide changed. Refresh before grading again.")
+        papers, source, draft = student_snapshot(db, exam, student)
+        if not (rules := exam_rules(db, exam)):
+            raise HTTPException(409, "Approve the marking guide before grading.")
+        decisions = draft.decisions if draft else {}
+        hosted = hosted_grading(exam, student, papers, source)
     if not RUN_LOCK.acquire(blocking=False):
         raise HTTPException(409, "Grading is already running. Try again when it finishes.")
     try:
-        with Session() as db:
-            exam = require_exam(db, exam_id)
-            if payload.exam_revision != exam.revision:
-                raise HTTPException(409, "The papers or marking guide changed. Refresh before grading again.")
-            papers, source, draft = student_snapshot(db, exam, student)
-            if not (rules := exam_rules(db, exam)):
-                raise HTTPException(409, "Approve the marking guide before grading.")
-            decisions = draft.decisions if draft else {}
-            hosted = hosted_grading(exam, student, papers, source)
         key = "" if payload.local_only else api_key()
         if not key and not payload.local_only:
             hosted.fallback_reason = "OpenRouter has no API key configured."
@@ -338,10 +340,10 @@ def grade_written_answers(exam_id: UUID, student: StudentID, payload: GradeWritt
 
 
 @router.post("/{exam_id}/students/{student}/review")
-def save_mark(exam_id: UUID, student: StudentID, payload: MarkUpdate):
+def save_mark(exam_id: UUID, student: StudentID, payload: MarkUpdate, teacher: ActiveTeacher):
     conflict = HTTPException(409, "The source pages, guide or review changed. Refresh this answer sheet before continuing.")
     with Session.begin() as db:
-        exam = require_exam(db, exam_id)
+        exam = require_exam(db, exam_id, teacher)
         papers, source, draft = student_snapshot(db, exam, student)
         revision = draft.revision if draft else 0
         if source != payload.source or revision != payload.revision:
@@ -400,9 +402,9 @@ def add_original_papers(document: pymupdf.Document, papers: list[Scan]):
 
 
 @router.get("/{exam_id}/students/{student}/paper.pdf")
-def split_paper(exam_id: UUID, student: StudentID):
+def split_paper(exam_id: UUID, student: StudentID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
+        exam = require_exam(db, exam_id, teacher)
         papers, _, _ = student_snapshot(db, exam, student)
     with pymupdf.open() as split:
         add_original_papers(split, papers)
@@ -420,9 +422,9 @@ def build_report(exam_name: str, student: str, questions: list[dict], papers: li
 
 
 @router.get("/{exam_id}/students/{student}/report.pdf")
-def student_report(exam_id: UUID, student: StudentID):
+def student_report(exam_id: UUID, student: StudentID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
+        exam = require_exam(db, exam_id, teacher)
         papers, source, draft = student_snapshot(db, exam, student)
         rules = exam_rules(db, exam)
         if not rules:
@@ -436,10 +438,10 @@ def student_report(exam_id: UUID, student: StudentID):
 
 
 @router.get("/{exam_id}/reports.zip")
-def class_reports(exam_id: UUID):
+def class_reports(exam_id: UUID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
-        groups, _ = group_scans(student_scans(db, files_for_exam(db, exam.id)), exam.assignments)
+        exam = require_exam(db, exam_id, teacher)
+        groups, _ = group_scans(student_scans(db, files_for_exam(db, exam)), exam.assignments)
         results = all_results(db, exam, groups)
     if not results:
         raise HTTPException(409, "Add student papers and approve the marking guide to download class reports.")
@@ -461,10 +463,10 @@ def class_reports(exam_id: UUID):
 
 
 @router.get("/{exam_id}/marks.csv")
-def export_marks(exam_id: UUID):
+def export_marks(exam_id: UUID, teacher: ActiveTeacher):
     with Session() as db:
-        exam = require_exam(db, exam_id)
-        groups, issues = group_scans(student_scans(db, files_for_exam(db, exam.id)), exam.assignments)
+        exam = require_exam(db, exam_id, teacher)
+        groups, issues = group_scans(student_scans(db, files_for_exam(db, exam)), exam.assignments)
         results = all_results(db, exam, groups)
         table = StringIO()
         writer = csv.writer(table)

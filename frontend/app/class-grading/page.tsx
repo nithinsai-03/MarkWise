@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowLeft, Barcode, FileText, Plus, UploadCloud } from "lucide-react";
+import { ArrowLeft, ArrowRight, Barcode, FileText, Plus, UploadCloud } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatFileSize, request, statusLabel } from "../reader";
+import { SignOutButton, useTeacher } from "../teacher-session";
 import MarkingGuide from "./marking-guide";
 import PageGroups from "./page-groups";
 import StudentResults from "./student-results";
@@ -167,6 +168,7 @@ function ExamWorkspace({ current }: { current: ExamName }) {
 }
 
 export default function ClassGrading() {
+  const session = useTeacher();
   const [exams, setExams] = useState<ExamName[] | null>(null);
   const [active, setActive] = useState("");
   const [name, setName] = useState("");
@@ -180,7 +182,7 @@ export default function ClassGrading() {
     request<ExamName[]>(EXAMS, { signal: controller.signal }).then(items => {
       if (controller.signal.aborted) return;
       setExams(items);
-      setActive(current => items.some(item => item.id === current) ? current : items[0]?.id ?? "");
+      setActive(current => items.some(item => item.id === current) ? current : "");
     }).catch(error => {
       if (!controller.signal.aborted) setError(errorText(error));
     });
@@ -205,26 +207,48 @@ export default function ClassGrading() {
 
   const current = exams?.find(item => item.id === active);
   return <div className="app">
-    <a className="skip-link" href="#class-workspace">Skip to class grading</a>
+    <a className="skip-link" href="#class-workspace">Skip to My Exams</a>
     <header className="topbar"><a href="/" className="brand" aria-label="MarkWise home">
       <span className="brand-mark"><Barcode size={19} /></span><span>Mark<span className="brand-dot">Wise</span></span>
-    </a><div className="topbar-actions"><a className="guide-button" href="/reader"><ArrowLeft size={17} />Answer sheet reader</a></div></header>
+    </a><div className="topbar-actions"><a className="guide-button" href="/reader" aria-label="Answer sheet reader">
+      <FileText size={17} /><span className="teacher-reader-label">Answer sheet reader</span>
+    </a><SignOutButton /></div></header>
     <main className="content class-workspace" id="class-workspace" tabIndex={-1}>
+      {current && <button type="button" className="text-button exam-back" onClick={() => setActive("")}>
+        <ArrowLeft size={16} />My Exams
+      </button>}
       <div className="intro">
-        <div><h1>Class grading</h1><p>Add your papers, check each booklet, then review the marks.</p></div>
-        {current && <button className="button secondary" onClick={() => setNewExam(value => !value)} aria-expanded={newExam}><Plus size={18} />New class exam</button>}
+        <div><h1>{current?.name ?? "My Exams"}</h1>
+          {current ? <p>Add your papers, check each booklet, then review the marks.</p>
+            : session && <p>{session.teacher.email}</p>}
+        </div>
+        {!current && exams !== null && !newExam && <button className="button primary" onClick={() => setNewExam(true)}>
+          <Plus size={18} />New exam
+        </button>}
       </div>
-      {current && <label className="class-exam-switch">Class exam<select value={active} onChange={event => setActive(event.target.value)}>
-        {exams?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
-      {(newExam || exams?.length === 0) && <form className="class-create" onSubmit={event => { event.preventDefault(); void create(); }}>
-        <label>Class exam name<input placeholder="8B Science midterm" maxLength={140} value={name} required
+      {!current && newExam && <form className="class-create" onSubmit={event => { event.preventDefault(); void create(); }}>
+        <label>Exam name<input placeholder="8B Science midterm" maxLength={140} value={name} required autoFocus
           onChange={event => setName(event.target.value)} /></label>
-        <button type="submit" className="button primary" disabled={!name.trim() || creating}>{creating ? "Creating…" : "Create class exam"}</button>
+        <button type="submit" className="button primary" disabled={!name.trim() || creating}>{creating ? "Creating…" : "Create exam"}</button>
+        <button type="button" className="button secondary" disabled={creating} onClick={() => {
+          setNewExam(false);
+          setError("");
+        }}>Cancel</button>
       </form>}
       {error && <div className="notice" role="alert"><span>{error}</span>{exams === null &&
         <button className="text-button" onClick={() => { setError(""); setLoad(value => value + 1); }}>Retry</button>}</div>}
-      {exams === null && !error && <p className="class-hint" role="status">Loading class exams…</p>}
+      {exams === null && !error && <p className="class-hint" role="status">Loading your exams…</p>}
+      {!current && exams?.length === 0 && !newExam && <section className="exam-empty">
+        <h2>No exams yet</h2>
+        <p>Create an exam to add a question paper, marking guide, and student answer sheets.</p>
+      </section>}
+      {!current && !!exams?.length && <ul className="exam-list" aria-label="Your exams">
+        {exams.map(item => <li key={item.id}>
+          <button type="button" onClick={() => setActive(item.id)}>
+            <span>{item.name}</span><ArrowRight size={18} aria-hidden="true" />
+          </button>
+        </li>)}
+      </ul>}
       {current && <ExamWorkspace key={current.id} current={current} />}
     </main>
   </div>;

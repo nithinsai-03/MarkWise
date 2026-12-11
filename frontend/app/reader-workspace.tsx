@@ -12,6 +12,7 @@ import {
 } from "./reader";
 
 import GradeReview from "./grade-review";
+import { SignOutButton } from "./teacher-session";
 
 const emptyUploads: Uploads = { uploads: [], stats: { files: 0, pages: 0, attention: 0 } };
 const batchLimit = 10;
@@ -375,9 +376,10 @@ export default function Reader() {
       <a href="/" aria-label="MarkWise home"><Brand /></a>
       <div className="workspace-context"><span className="header-divider" /><span>School workspace</span><ChevronRight size={14} /><strong>Answer sheets</strong></div>
       <div className="topbar-actions">
-        <a className="guide-button" href="/class-grading"><ListChecks size={17} />Class grading</a>
+        <a className="guide-button" href="/class-grading" aria-label="My Exams"><ListChecks size={17} /><span>My Exams</span></a>
         <span className={`connection ${online === false ? "offline" : ""}`}><i />{online === false ? "Offline preview" : online ? "Connected" : "Connecting…"}</span>
         <button className="guide-button" aria-label="Reader guide" onClick={() => setDialog("help")}><CircleHelp size={17} /><span>Reader guide</span></button>
+        <SignOutButton />
       </div>
     </header>
     <main className="content">

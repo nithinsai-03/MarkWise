@@ -1,7 +1,9 @@
 import samplePages from "../public/sample/preview.json";
 
-export const API = process.env.NEXT_PUBLIC_GRADYN_API ?? "http://127.0.0.1:8000";
+const localHost = typeof window !== "undefined" && window.location.hostname === "localhost" ? "localhost" : "127.0.0.1";
+export const API = process.env.NEXT_PUBLIC_GRADYN_API ?? `http://${localHost}:8000`;
 export const LOCAL_SAMPLE = "sample-preview";
+export const SESSION_EXPIRED = "markwise-session-expired";
 
 export type Status = "queued" | "processing" | "ready" | "needs_review" | "failed";
 export type Region = { text: string; bbox: [number, number, number, number]; confidence: number };
@@ -69,18 +71,30 @@ export function imageSource(page: Page, enhanced: boolean, sample: boolean) {
   return `${API}${page.image_url}${enhanced ? "&enhanced=true" : ""}`;
 }
 
+export class RequestError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API}/api/v1${path}`, { cache: "no-store", ...init });
+    response = await fetch(`${API}/api/v1${path}`, { cache: "no-store", credentials: "include", ...init });
   } catch {
-    throw new Error("The reader service is unavailable. Check the connection and retry.");
+    throw new Error("MarkWise couldn’t connect. Check the connection and try again.");
   }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     const validation = Array.isArray(error.detail) ? error.detail[0]?.msg : undefined;
     const message = typeof error.detail === "string" ? error.detail : validation;
-    throw new Error(typeof message === "string" ? message.replace(/^Value error, /, "") : `Request failed (${response.status}).`);
+    if (response.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED));
+    }
+    throw new RequestError(
+      typeof message === "string" ? message.replace(/^Value error, /, "") : `Request failed (${response.status}).`,
+      response.status,
+    );
   }
   return response.json();
 }
