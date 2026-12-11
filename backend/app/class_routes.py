@@ -115,7 +115,7 @@ def source_key(exam: Exam, student: str, papers: list[Scan]) -> str:
 
 def rules_with_guide(exam: Exam, guide_text: str, question_text: str) -> list[Rule]:
     imported = {rule["id"]: Rule.model_validate(rule) for rule in rubric_suggestions("", guide_text)}
-    full_prompts = question_prompts(question_text)
+    full_prompts = question_prompts(question_text, {item["id"] for item in exam.rubric})
     first_lines = dict(marker for line in question_text.splitlines() if (marker := question_line(line)))
     rules = [Rule.model_validate(rule) for rule in exam.rubric]
     for rule in rules:

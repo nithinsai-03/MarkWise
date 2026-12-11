@@ -43,6 +43,12 @@ export GRADYN_DATABASE_URL=postgresql+psycopg2://gradyn:gradyn_local@127.0.0.1:5
 
 `GRADYN_DATA` overrides the data directory. For different ports, set `NEXT_PUBLIC_GRADYN_API` before starting Next.js and set `GRADYN_FRONTEND_ORIGINS` to a comma-separated list before starting the API. Use the same data directory and database URL for the worker and API.
 
+### Answer extraction
+
+The worker uses RapidOCR locally by default. To use Google Cloud Vision handwriting recognition, enable the Vision API in your Google Cloud project, set `MARKWISE_OCR_PROVIDER=google` and `GOOGLE_VISION_API_KEY` in the worker environment, and restart the worker. This option sends processed page images to Google for OCR and uses your Google Cloud billing account. The provider applies to newly processed pages.
+
+For photos with a detectable page outline, the worker corrects perspective before recognition and maps the detected regions back to the original photo. Class grading uses the approved question structure to resolve subparts and joins clearly continued written answers across ordered booklet pages. The review screen and PDF link the answer to its source pages.
+
 ### Teacher sign-in
 
 After running the migrations, create a teacher account from a trusted terminal using the same data directory and database as the API. The command prompts for a password.
@@ -69,6 +75,6 @@ Install the local DeBERTa model with the same data directory as the API, then re
 
 For hosted Qwen grading, set `OPENROUTER_API_KEY` in the API environment or save the key as the only line in `.data/openrouter-key`. If you set `GRADYN_DATA`, use that directory for the key file. Keep the key private.
 
-In **Review marks**, choose **Grade written answers**. MarkWise sends only the question, relevant marking criteria, and recognized answer text with known student names and IDs masked. Scans and OCR stay local. MarkWise requires an OpenRouter endpoint with zero data retention and structured output support.
+In **Review marks**, choose **Grade written answers**. MarkWise sends only the question, relevant marking criteria, and recognized answer text with known student names and IDs masked. With the default RapidOCR worker, scans and OCR stay local. MarkWise requires an OpenRouter endpoint with zero data retention and structured output support.
 
 MarkWise tries Qwen first and continues with local DeBERTa if OpenRouter is unavailable. It keeps verified Qwen results and uses phrase matching if DeBERTa is unavailable. The review screen and individual PDFs show the reason for each mark beside the scanned answer.

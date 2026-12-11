@@ -15,7 +15,7 @@ class Region(BaseModel):
 class OCRResult(BaseModel):
     provider: str
     regions: list[Region]
-    cost_inr: float = Field(ge=0)
+    cost_inr: float | None = Field(ge=0)
 
     @property
     def text(self) -> str:

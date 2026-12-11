@@ -47,7 +47,7 @@ def summary_pdf(pdf, exam, student, result):
 def answer_image(page, question, scan, index):
     candidates = [c for c in question["candidates"] if c["page_key"] == scan.key]
     reviewed = question["status"] in {"reviewed", "blank"}
-    if reviewed and (not candidates or question["region"] != candidates[0]["region"]):
+    if reviewed and scan.key == question["page_key"] and (not candidates or question["region"] != candidates[0]["region"]):
         candidates = [{"region": question["region"]}] if question["region"] is not None else []
     regions = [scan.page.regions[c["region"]]["bbox"] for c in candidates]
     page.insert_text((36, 46), f"Original answer  |  Booklet page {index}", fontsize=13, color=(.1, .22, .44))
@@ -83,9 +83,14 @@ def question_pages(pdf, question, papers):
     if question["status"] == "suggested":
         marks = f'{question["automatic_mark"] or "0"} / {question["marks"]} counted'
     intro = f'<h1>{question["id"]} · {marks}</h1><p>{escape(question["prompt"])}</p><h2>{status[question["status"]]}</h2><p>{escape(question["reason"])}</p>'
-    pages = [(index, scan) for index, scan in enumerate(papers, 1) if scan.key == question["page_key"]]
+    evidence_keys = {question["page_key"]}
+    candidates = question["candidates"]
+    if candidates and (question["page_key"], question["region"]) == (candidates[0]["page_key"], candidates[0]["region"]):
+        evidence_keys.update(line["page_key"] for line in candidates)
+    pages = [(index, scan) for index, scan in enumerate(papers, 1) if scan.key in evidence_keys]
+    source_index = 0
     # Keep type legible even when a guide contains many criteria or long definitions.
-    while items or intro:
+    while items or intro or source_index < len(pages):
         rect = pymupdf.Rect(449, 28, 810, 559)
         first_page = bool(intro)
         content, intro = intro or f'<h2>{question["id"]} · continued</h2>', ""
@@ -105,7 +110,8 @@ def question_pages(pdf, question, papers):
             page.insert_htmlbox(rect, content + "".join(selected), css=STYLES)
         page.draw_line((428, 32), (428, 565), color=(.82, .86, .92))
         if pages:
-            index, scan = pages[0]
+            index, scan = pages[min(source_index, len(pages) - 1)]
+            source_index += 1
             answer_image(page, question, scan, index)
         else:
             put_html(page, pymupdf.Rect(36, 45, 416, 520),

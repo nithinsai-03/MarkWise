@@ -109,13 +109,13 @@ PAPER_BOUNDARY = re.compile(
 )
 
 
-def question_prompts(text: str) -> dict[str, str]:
+def question_prompts(text: str, question_ids: set[str] | None = None) -> dict[str, str]:
     prompts: dict[str, list[str]] = {}
     active = None
     for line in map(str.strip, text.splitlines()):
         if not line or PAPER_BOUNDARY.fullmatch(line):
             active = None
-        elif marker := question_line(line):
+        elif marker := answer_marker(line, active or "", question_ids or set()):
             active, prompt = marker
             prompts[active] = [prompt]
         elif active:
@@ -161,8 +161,9 @@ def guide_wording(text: str) -> tuple[list[str], dict]:
 
 
 def rubric_suggestions(paper_text: str, guide_text: str) -> list[dict]:
-    prompts = question_prompts(paper_text)
     rows, detailed = guide_wording(guide_text)
+    ids = {row.split("|", 1)[0].strip().lower().removeprefix("q") for row in rows}
+    prompts = question_prompts(paper_text, {"Q" + value for value in ids})
     rules = {}
     for line in rows:
         parts = [part.strip() for part in line.split("|", 3)]
@@ -199,37 +200,84 @@ def rubric_suggestions(paper_text: str, guide_text: str) -> list[dict]:
     return list(rules.values())
 
 
-def matches(papers: list[Scan]) -> dict[str, list[list[dict]]]:
+SUBPART = re.compile(r"^\(([a-z0-9]{1,3})\)(?:[.:])?\s*(.*)$", re.I)
+CONTINUED = re.compile(r"^(?:\(?continued\b\)?|cont[’']?d\b)\s*[.:-]?\s*", re.I)
+SCAN_HEADER = re.compile(r"^(?:student(?:'s)? name|name|admission (?:no|number)|student id|barcode|additional (?:answer )?sheet)\b", re.I)
+
+
+def answer_marker(text: str, parent: str, known: set[str]):
+    corrected = re.sub(r"^Q([SIB])(?=[.:)])", lambda m: "Q" + {"S": "5", "I": "1", "B": "8"}[m[1].upper()],
+                       text, flags=re.I)
+    if re.match(r"^\d+\.\d", corrected):
+        return None  # A decimal value at the start of a line.
+    marker = question_line(corrected)
+    if marker:
+        parent, text = marker
+    part = SUBPART.fullmatch(text)
+    if part and parent:
+        root = re.match(r"Q\d+", parent)[0]
+        base = parent.rsplit("(", 1)[0] if parent.count("(") > 1 else parent
+        for prefix in (base, root):
+            candidate = f"{prefix}({part[1].lower()})"
+            if candidate in known:
+                return candidate, part[2]
+    return marker
+
+
+def matches(papers: list[Scan], rules: dict[str, Rule]) -> dict[str, list[list[dict]]]:
     grouped: dict[str, list[list[dict]]] = defaultdict(list)
+    known = set(rules)
+    active = ""
+    label_confidence = 1.0
     block = None
-    for scan in papers:
-        previous_block = block
+    for booklet_page, scan in enumerate(papers, 1):
+        previous = block
         block = None
-        saw_page_number = False
+        leading = True
         for region_index, region in enumerate(scan.page.regions):
             text = region["text"].strip()
-            if region["bbox"][1] >= 0.95 and re.match(r"^Practice sample[, ]", text, re.I):
+            x, y, _, _ = region["bbox"]
+            if not text or PAGE_NUMBER.fullmatch(text) or ID_HEADER.fullmatch(text):
                 continue
-            # OCR can mistake handwritten digits in the question label for letters.
-            label = re.sub(r"^Q([SIB])(?=[.:)])", lambda m: "Q" + {"S": "5", "I": "1", "B": "8"}[m[1].upper()], text, flags=re.I)
-            marker = question_line(label)
+            if y < .25 and (SCAN_HEADER.match(text) or text in scan.identity.ids | scan.identity.names):
+                continue
+            if y >= .95 and re.match(r"^Practice sample[, ]", text, re.I):
+                continue
+
+            marker = answer_marker(text, active, known)
             if marker:
-                id_, text = marker
-                block = []
-                grouped[id_].append(block)
-            elif PAGE_NUMBER.fullmatch(text):
-                saw_page_number = True
-                continue
-            elif ID_HEADER.fullmatch(text):
-                continue
-            if block is None and previous_block and saw_page_number and text:
-                previous_block[-1]["possible_continuation"] = True
+                question, text = marker
+                if leading and previous and question == active and CONTINUED.match(text):
+                    block = previous
+                    text = CONTINUED.sub("", text, count=1)
+                else:
+                    block = []
+                    grouped[question].append(block)
+                active = question
+                label_confidence = region.get("confidence", 1)
+            elif leading and previous:
+                last = previous[-1]
+                explicit = CONTINUED.match(text)
+                left, top, _, height = last["bbox"]
+                near_page_break = (top + height >= .80 and y <= .35 and abs(left - x) <= .15
+                                   and not last["flagged"] and not scan.page.flags and last["confidence"] >= .85
+                                   and region.get("confidence", 1) >= .85
+                                   and (text[:1].islower() or not last["answer"].endswith((".", "!", "?"))))
+                if active in rules and rules[active].kind == "rubric" and (explicit or near_page_break):
+                    block = previous
+                    if explicit:
+                        text = text[explicit.end():]
+                else:
+                    last["possible_continuation"] = True
+            leading = False
             if block is not None and text:
                 block.append({
                     "page_key": scan.key, "region": region_index, "answer": text,
-                    "flagged": bool(scan.page.flags),
-                    "confidence": region.get("confidence", 1),
+                    "flagged": bool(scan.page.flags), "bbox": region["bbox"], "booklet_page": booklet_page,
+                    "confidence": min(label_confidence, region.get("confidence", 1)),
                 })
+        if block is None:
+            active = ""
     return grouped
 
 
@@ -374,7 +422,7 @@ def clear_answer_segments(lines: list[dict]) -> list[str]:
 
 def evaluate(rules: list[Rule], papers: list[Scan], decisions: dict, grader: SemanticGrader | None = None,
              written_scores: Callable[[Rule, str], dict[int, WrittenScore]] | None = None) -> list[dict]:
-    candidates = matches(papers)
+    candidates = matches(papers, {rule.id: rule for rule in rules})
     results = []
     for rule in rules:
         blocks = candidates.get(rule.id, [])
@@ -384,8 +432,9 @@ def evaluate(rules: list[Rule], papers: list[Scan], decisions: dict, grader: Sem
         unique = len(blocks) == 1 and bool(lines)
         reliable = unique and all(not line["flagged"] and line["confidence"] >= 0.75 for line in lines)
         clear_text = clear_answer_segments(lines) if unique and len(answer) < 4000 else []
-        complete = unique and len(answer) < 4000 and all(
-            not line["flagged"] and not line.get("possible_continuation") and line["confidence"] >= .85
+        possible_continuation = any(line.get("possible_continuation") for line in lines)
+        complete = unique and not possible_continuation and len(answer) < 4000 and all(
+            not line["flagged"] and line["confidence"] >= .85
             for line in lines
         )
         prose = answer
@@ -419,7 +468,7 @@ def evaluate(rules: list[Rule], papers: list[Scan], decisions: dict, grader: Sem
             else:
                 reason = "Check the original answer against the marking guide."
         else:
-            mark = score_objective(rule, answer) if reliable and len(lines) == 1 else None
+            mark = score_objective(rule, answer) if reliable and not possible_continuation and len(lines) == 1 else None
             accepted = " or ".join(rule.accepted)
             if mark == 0 and (rule.kind != "mcq" or not clear or anchor["confidence"] < 0.95):
                 mark = None
@@ -433,6 +482,8 @@ def evaluate(rules: list[Rule], papers: list[Scan], decisions: dict, grader: Sem
             else:
                 reason = f"Check the scanned answer. The marking guide accepts {accepted}."
         status = "automatic" if automatic else "suggested" if mark is not None else "pending"
+        if possible_continuation and not automatic:
+            reason = "Check the next booklet page for a possible continuation."
         result = {
             **rule.model_dump(mode="json", exclude_none=True),
             "status": status,

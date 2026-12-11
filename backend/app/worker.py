@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
-from PIL import UnidentifiedImageError
+import cv2
+import numpy as np
+from PIL import Image, UnidentifiedImageError
 from sqlalchemy import and_, delete, or_, select, update
 
 from .barcodes import read_ids
-from .documents import enhance, page_images
+from .documents import PDF, enhance, page_images, page_perspective
 from .models import ExamFile, Page, Session, Upload, now, upload_directory
 from .ocr import LocalOCR, OCRProvider
 
@@ -54,6 +56,30 @@ def claim_next() -> Job | None:
         return job
 
 
+def recognize_page(provider, enhanced, prepared, original, media_type):
+    matrix = page_perspective(original) if media_type != PDF else None
+    if matrix is None:
+        return provider.extract(enhanced)
+    # The viewer uses the original coordinate space for both display modes.
+    corrected = enhanced.with_name(enhanced.stem + "-rectified.png")
+    pixels = cv2.warpPerspective(np.asarray(prepared), matrix, original.size)
+    try:
+        Image.fromarray(pixels).save(corrected)
+        result = provider.extract(corrected)
+    finally:
+        corrected.unlink(missing_ok=True)
+    size = np.array(original.size, dtype=np.float32)
+    inverse = np.linalg.inv(matrix)
+    for region in result.regions:
+        x, y, w, h = region.bbox
+        corners = np.float32([[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]]) * size
+        points = np.clip(cv2.perspectiveTransform(corners, inverse)[0] / size, 0, 1)
+        left, top = points.min(axis=0)
+        width, height = points.max(axis=0) - [left, top]
+        region.bbox = tuple(map(float, (left, top, width, height)))
+    return result
+
+
 def process(job: Job, provider: OCRProvider) -> None:
     started = time.monotonic()
     root = upload_directory(job.id)
@@ -81,7 +107,7 @@ def process(job: Job, provider: OCRProvider) -> None:
             recognition_started = time.monotonic()
             if "Possible blank page" not in flags:
                 try:
-                    result = provider.extract(enhanced)
+                    result = recognize_page(provider, enhanced, prepared, image, job.media_type)
                 except Exception:
                     log.exception("OCR failed for upload %s page %s", job.id, number)
                     flags.append("Recognition failed")
@@ -125,7 +151,14 @@ def finish(job: Job, status: str, started: float, error: str | None = None) -> N
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    provider = LocalOCR()
+    provider_name = os.getenv("MARKWISE_OCR_PROVIDER", "rapidocr")
+    if provider_name == "google":
+        from .cloud_ocr import GoogleVisionOCR
+        provider = GoogleVisionOCR(os.getenv("GOOGLE_VISION_API_KEY", ""))
+    elif provider_name == "rapidocr":
+        provider = LocalOCR()
+    else:
+        raise ValueError("MARKWISE_OCR_PROVIDER must be rapidocr or google.")
     log.info("Answer sheet worker started (PID %s)", os.getpid())
     while True:
         try:

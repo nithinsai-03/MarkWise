@@ -52,7 +52,12 @@ function QuestionMark({ question, record, path, onSave }: {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const page = record.pages.find(scan => scan.key === pageKey) ?? record.pages[0];
+  const [viewPage, setViewPage] = useState("");
+  const evidencePages = record.pages.filter(scan => question.candidates.some(line => line.page_key === scan.key));
+  const showEvidencePages = !editing && evidencePages.length > 1 && evidencePages.some(scan => scan.key === pageKey);
+  const visibleKey = showEvidencePages && evidencePages.some(scan => scan.key === viewPage) ? viewPage : pageKey;
+  const page = record.pages.find(scan => scan.key === visibleKey) ?? record.pages[0];
+  const visibleRegion = visibleKey === pageKey ? region : question.candidates.find(line => line.page_key === visibleKey)?.region;
   const pageNumber = record.pages.indexOf(page) + 1;
   const automatic = question.status === "automatic";
   const saved = question.status === "reviewed" || question.status === "blank";
@@ -94,8 +99,11 @@ function QuestionMark({ question, record, path, onSave }: {
           <div className="pane-header"><div className="pane-title"><FileScan size={17} /><h3>Student’s answer</h3></div>
             <a className="text-button" href={API + page.url} target="_blank" rel="noreferrer">Open full page</a>
           </div>
-          <ScanPreview key={page.key} page={page} region={region === null ? undefined : page.regions[region]} />
-          <div className="answer-page-label">Page {pageNumber} of {record.pages.length}</div>
+          <ScanPreview key={page.key} page={page} region={visibleRegion == null ? undefined : page.regions[visibleRegion]} />
+          <div className="answer-page-label">{showEvidencePages ?
+            <label>Answer on page <select value={page.key} onChange={event => setViewPage(event.target.value)}>
+              {evidencePages.map(scan => <option key={scan.key} value={scan.key}>{record.pages.indexOf(scan) + 1}</option>)}
+            </select></label> : <>Page {pageNumber} of {record.pages.length}</>}</div>
           {editing && <details className="class-fields answer-location" open={!pageKey || undefined}>
             <summary>Change the highlighted answer</summary>
             <label>Page with the answer<select value={pageKey} onChange={event => { setPageKey(event.target.value); setRegion(null); }}>

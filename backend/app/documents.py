@@ -73,3 +73,31 @@ def enhance(image: Image.Image) -> tuple[Image.Image, list[str]]:
     contrast = cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(filtered)
     gentle = cv2.addWeighted(gray, 0.42, contrast, 0.58, 0)
     return Image.fromarray(gentle), flags
+
+
+def page_perspective(image: Image.Image):
+    """Find a large, bright page on a darker surround. Work on a thumbnail."""
+    thumbnail = image.copy()
+    thumbnail.thumbnail((800, 800))
+    gray = np.asarray(thumbnail.convert("L"))
+    height, width = gray.shape
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+    outline = max(contours, key=cv2.contourArea)
+    corners = cv2.approxPolyDP(outline, .02 * cv2.arcLength(outline, True), True)
+    fraction = cv2.contourArea(outline) / (width * height)
+    if len(corners) != 4 or not cv2.isContourConvex(corners) or not .5 < fraction < .94:
+        return None
+    points = corners[:, 0].astype(np.float32)
+    top = points[np.argsort(points[:, 1])[:2]]
+    bottom = points[np.argsort(points[:, 1])[2:]]
+    ordered = np.vstack((top[np.argsort(top[:, 0])], bottom[np.argsort(bottom[:, 0])[::-1]]))
+    # Reject ambiguous orientations and interior rectangular panels.
+    if top[:, 1].max() >= bottom[:, 1].min() or np.median(gray[mask == 0]) + 25 > np.median(gray[mask > 0]):
+        return None
+    ordered *= np.array(image.size) / [width, height]
+    w, h = image.size
+    target = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
+    return cv2.getPerspectiveTransform(ordered, target)
